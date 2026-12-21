@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, memo } from "react";
 
@@ -435,6 +436,8 @@ function DashboardClientComponent({
           </p>
         </div>
       ) : (
+        <>
+        <OrderAlertsCard />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full" style={{ contain: 'layout' }}>
           <TabsList className="grid h-auto w-full max-w-4xl grid-cols-2 gap-1 p-1 sm:flex sm:flex-wrap sm:overflow-x-auto sm:scrollbar-hide lg:grid-cols-none lg:flex-nowrap">
             <TabsTrigger
@@ -621,6 +624,7 @@ function DashboardClientComponent({
             )}
           </TabsContent>
         </Tabs>
+        </>
       )}
 
 
