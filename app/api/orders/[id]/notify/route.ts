@@ -3,12 +3,13 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServerSupabase } from "@/lib/supabase/public";
 import { sendPushToOrder } from "@/lib/push";
 import { storeIconUrl } from "@/lib/store-icons";
+import { orderNumber } from "@/lib/last-order";
 
-const MESSAGES: Record<string, (store: string) => { title: string; body: string }> = {
-  paid: (s) => ({ title: `✅ ${s}: payment received`, body: "Thanks! Your payment for this order has been confirmed." }),
-  in_progress: (s) => ({ title: `⏳ ${s}: order in progress`, body: "Your order is being prepared." }),
-  fulfilled: (s) => ({ title: `🎉 ${s}: your order is complete`, body: "Your order has been fulfilled. Thank you for shopping!" }),
-  cancelled: (s) => ({ title: `${s}: order cancelled`, body: "Your order was cancelled. Message the store on WhatsApp if you have questions." }),
+const MESSAGES: Record<string, (store: string, no: string) => { title: string; body: string }> = {
+  paid: (s, no) => ({ title: `✅ ${s}: order ${no} paid`, body: "Thanks! Your payment for this order has been confirmed." }),
+  in_progress: (s, no) => ({ title: `⏳ ${s}: order ${no} in progress`, body: "Your order is being prepared." }),
+  fulfilled: (s, no) => ({ title: `🎉 ${s}: order ${no} is complete`, body: "Your order has been fulfilled. Thank you for shopping!" }),
+  cancelled: (s, no) => ({ title: `${s}: order ${no} cancelled`, body: "Your order was cancelled. Message the store on WhatsApp if you have questions." }),
 };
 const FINAL = new Set(["fulfilled", "cancelled"]);
 
@@ -37,7 +38,7 @@ export async function POST(_request: Request, { params }: { params: { id: string
   let sent = 0;
   if (message) {
     sent = await sendPushToOrder(order.id, {
-      ...message(store.name),
+      ...message(store.name, orderNumber(order.id)),
       url: `/${store.slug}`,
       tag: `order-${order.id}`,
       icon: storeIconUrl(store.slug, 192),

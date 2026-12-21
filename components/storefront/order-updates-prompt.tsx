@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, CheckCircle2, Share, X } from "lucide-react";
-import { getLastOrder, LAST_ORDER_EVENT, setLastOrderState } from "@/lib/last-order";
+import {
+  getLastOrder,
+  isFollowingStore,
+  LAST_ORDER_EVENT,
+  orderNumber,
+  rememberFollowing,
+  setLastOrderState,
+} from "@/lib/last-order";
 
 type Mode = "hidden" | "offer" | "ios-tip" | "following";
 
@@ -12,36 +19,84 @@ function urlBase64ToUint8Array(base64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+/** Link this device to an order. Assumes notification permission is granted. */
+async function linkDeviceToOrder(orderId: string) {
+  const keyRes = await fetch("/api/push/public-key");
+  if (!keyRes.ok) throw new Error("no key");
+  const { publicKey } = await keyRes.json();
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const sub =
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
+  const res = await fetch("/api/push/order-subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId, subscription: sub.toJSON() }),
+  });
+  if (!res.ok) throw new Error("save failed");
+}
+
 /**
  * After a shopper orders (and comes back from WhatsApp), offers to notify
- * this device when the seller updates the order.
+ * this device when the seller updates the order. Shoppers who already said
+ * yes at this store are linked to new orders automatically.
  */
 export function OrderUpdatesPrompt({ storeId, storeName }: { storeId: string; storeName: string }) {
   const [mode, setMode] = useState<Mode>("hidden");
+  const [orderId, setOrderId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoTried = useRef<string | null>(null);
 
-  useEffect(() => {
-    const update = () => {
-      const order = getLastOrder(storeId);
-      if (!order || order.state !== "new") return setMode((m) => (m === "following" ? m : "hidden"));
-      const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-      if (supported) {
-        if (Notification.permission === "denied") return setMode("hidden");
-        return setMode("offer");
-      }
+  const update = useCallback(async () => {
+    const order = getLastOrder(storeId);
+    if (!order || order.state !== "new") {
+      setMode((m) => (m === "following" ? m : "hidden"));
+      return;
+    }
+    setOrderId(order.orderId);
+
+    if (!pushSupported()) {
       const ua = navigator.userAgent;
       const isIos = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && navigator.maxTouchPoints > 1);
       setMode(isIos ? "ios-tip" : "hidden");
-    };
-    update();
-    window.addEventListener(LAST_ORDER_EVENT, update);
-    window.addEventListener("focus", update);
-    return () => {
-      window.removeEventListener(LAST_ORDER_EVENT, update);
-      window.removeEventListener("focus", update);
-    };
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setMode("hidden");
+      return;
+    }
+
+    // Already said yes at this store before: follow this order too, without asking.
+    if (Notification.permission === "granted" && isFollowingStore(storeId) && autoTried.current !== order.orderId) {
+      autoTried.current = order.orderId;
+      try {
+        await linkDeviceToOrder(order.orderId);
+        setLastOrderState(storeId, "following");
+        setMode("following");
+        return;
+      } catch {
+        /* fall back to asking */
+      }
+    }
+    setMode("offer");
   }, [storeId]);
+
+  useEffect(() => {
+    update();
+    const onChange = () => update();
+    window.addEventListener(LAST_ORDER_EVENT, onChange);
+    window.addEventListener("focus", onChange);
+    return () => {
+      window.removeEventListener(LAST_ORDER_EVENT, onChange);
+      window.removeEventListener("focus", onChange);
+    };
+  }, [update]);
 
   const dismiss = () => {
     setLastOrderState(storeId, "dismissed");
@@ -59,20 +114,8 @@ export function OrderUpdatesPrompt({ storeId, storeName }: { storeId: string; st
         dismiss();
         return;
       }
-      const keyRes = await fetch("/api/push/public-key");
-      if (!keyRes.ok) throw new Error();
-      const { publicKey } = await keyRes.json();
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-      const sub =
-        (await reg.pushManager.getSubscription()) ??
-        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
-      const res = await fetch("/api/push/order-subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.orderId, subscription: sub.toJSON() }),
-      });
-      if (!res.ok) throw new Error();
+      await linkDeviceToOrder(order.orderId);
+      rememberFollowing(storeId);
       setLastOrderState(storeId, "following");
       setMode("following");
     } catch {
@@ -83,6 +126,7 @@ export function OrderUpdatesPrompt({ storeId, storeName }: { storeId: string; st
   };
 
   if (mode === "hidden") return null;
+  const no = orderId ? orderNumber(orderId) : "";
 
   return (
     <div
@@ -98,14 +142,14 @@ export function OrderUpdatesPrompt({ storeId, storeName }: { storeId: string; st
       <div className="min-w-0 flex-1">
         {mode === "offer" && (
           <>
-            <p className="font-medium">Get notified about your order</p>
+            <p className="font-medium">Get notified about order {no}</p>
             <p className="text-xs text-muted-foreground">We&apos;ll let you know when {storeName} updates it.</p>
           </>
         )}
         {mode === "following" && (
           <>
-            <p className="font-medium">Order updates are on</p>
-            <p className="text-xs text-muted-foreground">You&apos;ll get a notification when {storeName} updates your order.</p>
+            <p className="font-medium">🔔 You&apos;ll get updates for order {no}</p>
+            <p className="text-xs text-muted-foreground">We&apos;ll notify you when {storeName} updates it.</p>
           </>
         )}
         {mode === "ios-tip" && (
