@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { getServerSupabase } from '@/lib/supabase/public';
 import { randomBytes } from 'crypto';
 
 // Email sending configuration
@@ -343,11 +344,13 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createServerSupabaseClient();
+    // Verification tokens are only readable with the admin client.
+    const admin = getServerSupabase();
 
     // Clean up any existing verification tokens for this email first
     // This handles re-registration cases and deleted accounts
     console.log('🧹 CLEANUP: Deleting existing tokens for email:', email);
-    const { error: deleteError, count } = await supabase
+    const { error: deleteError, count } = await admin
       .from('seller_verification_tokens')
       .delete({ count: 'exact' })
       .eq('email', email);
@@ -397,7 +400,7 @@ export async function POST(request: NextRequest) {
 
     // Insert new verification token
     console.log('🎫 CREATING TOKEN...');
-    const { error: insertError } = await supabase
+    const { error: insertError } = await admin
       .from('seller_verification_tokens')
       .insert({
         email,

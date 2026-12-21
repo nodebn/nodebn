@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+// Admin client with no login cookie, so these queries always run with
+// service-role permissions, even when the visitor is logged in.
+import { getServerSupabase } from '@/lib/supabase/public';
 import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 
@@ -29,7 +31,7 @@ interface CheckoutRequest {
 }
 
 async function deductStockFromInventory(cartItems: PricedLine[]) {
-  const supabase = createServerSupabaseClient();
+  const supabase = getServerSupabase();
 
   console.log(`🔄 Processing ${cartItems.length} cart items for stock deduction`);
 
@@ -80,7 +82,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Missing customer details' }, { status: 400 });
   }
 
-  const supabase = createServerSupabaseClient();
+  const supabase = getServerSupabase();
 
   // Work out prices, service fee and promo discount from the database.
   // Prices and totals sent by the browser are ignored.
