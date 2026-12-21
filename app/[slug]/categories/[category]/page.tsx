@@ -9,7 +9,7 @@ import { AuthStatus } from "@/components/auth-status";
 import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
-import { storeIcons } from "@/lib/store-icons";
+import { storeAppMetadata } from "@/lib/store-icons";
 
 type PageProps = {
   params: { slug: string; category: string };
@@ -217,7 +217,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: `${category} - ${store.name}`,
     description: `Shop ${category} products from ${store.name} · ${BRAND_NAME}`,
-    icons: storeIcons(store.logo_url),
+    ...storeAppMetadata(store),
   };
 }
 

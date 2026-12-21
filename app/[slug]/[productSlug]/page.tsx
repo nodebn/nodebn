@@ -4,7 +4,8 @@ import { Metadata } from "next";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { BRAND_NAME } from "@/lib/brand";
 import { ProductPageClient } from "@/components/storefront/product-page";
-import { storeIcons } from "@/lib/store-icons";
+import { storeAppMetadata } from "@/lib/store-icons";
+import { InstallPrompt } from "@/components/install-prompt";
 
 type PageProps = {
   params: { slug: string; productSlug: string };
@@ -71,7 +72,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: `${product.name} - ${store.name}`,
     description: product.description || `${product.name} from ${store.name} · ${BRAND_NAME}`,
-    icons: storeIcons(store.logo_url),
+    ...storeAppMetadata(store),
   };
 }
 
@@ -89,5 +90,10 @@ export default async function ProductPage({ params }: PageProps) {
 
   const { store, product } = data;
 
-  return <ProductPageClient store={store} product={product} />;
+  return (
+    <>
+      <InstallPrompt storeSlug={store.slug} storeName={store.name} />
+      <ProductPageClient store={store} product={product} />
+    </>
+  );
 }
