@@ -385,7 +385,11 @@ export function ProductPageClient({ store, product }: Props) {
           <Button
             onClick={handleAddToCart}
             size="lg"
-            className="w-full gap-2"
+            className={
+              isOutOfStock
+                ? "w-full gap-2"
+                : "w-full gap-2 border-0 bg-gradient-to-r from-orange-500 to-pink-500 text-white shadow-md shadow-orange-500/30 transition-transform hover:from-orange-500 hover:to-pink-600 active:scale-[0.98]"
+            }
             disabled={isOutOfStock}
           >
             <ShoppingBag className="size-5" />
