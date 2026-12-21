@@ -65,7 +65,7 @@ begin
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
       and p.proname in ('create_order_bypass_rls', 'decrement_product_stock', 'decrement_variant_stock',
-                        'debug_decrement_variant_stock', 'expire_subscriptions')
+                        'debug_decrement_variant_stock', 'decrement_scheduled_stock', 'expire_subscriptions')
   loop
     execute format('revoke execute on function %s from public, anon, authenticated', r.fn);
     execute format('grant execute on function %s to service_role', r.fn);

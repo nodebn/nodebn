@@ -27,5 +27,5 @@ select 'function', p.proname || '(' || pg_get_function_identity_arguments(p.oid)
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
   and p.proname in ('create_order_bypass_rls', 'decrement_product_stock', 'decrement_variant_stock',
-                    'debug_decrement_variant_stock', 'expire_subscriptions')
+                    'debug_decrement_variant_stock', 'decrement_scheduled_stock', 'expire_subscriptions')
 order by 1, 2;
