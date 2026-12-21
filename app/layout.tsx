@@ -40,11 +40,10 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false,
   },
+  // The apple-mobile-web-app-* tags come from appleWebApp above, so store
+  // pages can replace them with the store's own name.
   other: {
     'mobile-web-app-capable': 'yes',
-    'apple-mobile-web-app-capable': 'yes',
-    'apple-mobile-web-app-status-bar-style': 'default',
-    'apple-mobile-web-app-title': BRAND_NAME,
   },
 };
 

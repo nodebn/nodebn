@@ -9,7 +9,8 @@ import { AuthStatus } from "@/components/auth-status";
 import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
-import { storeIcons } from "@/lib/store-icons";
+import { storeAppMetadata } from "@/lib/store-icons";
+import { InstallPrompt } from "@/components/install-prompt";
 
 type PageProps = {
   params: { slug: string };
@@ -233,7 +234,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description:
       store.description ??
       `${store.name} — shop on WhatsApp · ${BRAND_NAME}`,
-    icons: storeIcons(store.logo_url),
+    ...storeAppMetadata(store),
   };
 }
 
@@ -260,6 +261,7 @@ export default async function StorePage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
+      <InstallPrompt storeSlug={store.slug} storeName={store.name} />
       <StoreHeader
         name={store.name}
         description={store.description}
