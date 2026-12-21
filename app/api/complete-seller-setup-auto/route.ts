@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+// Admin client with no login cookie, so these queries always run with
+// service-role permissions, even when the visitor is logged in.
+import { getServerSupabase } from '@/lib/supabase/public';
 
 interface AutoCompleteSetupRequest {
   token: string;
@@ -17,7 +19,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = createServerSupabaseClient();
+    const supabase = getServerSupabase();
 
     // Get the verification token with metadata
     console.log('🔍 AUTO COMPLETE DEBUG: Looking up token:', token?.substring(0, 20) + '...');

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+// Admin client with no login cookie, so these queries always run with
+// service-role permissions, even when the visitor is logged in.
+import { getServerSupabase } from '@/lib/supabase/public';
 
 // Email sending configuration
 const EMAIL_FROM = process.env.EMAIL_FROM || 'nodebrunei@gmail.com';
@@ -166,7 +168,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = createServerSupabaseClient();
+    const supabase = getServerSupabase();
 
     // Verify the token again and get email
     const { data: tokenData, error: tokenError } = await supabase

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+// Admin client with no login cookie, so these queries always run with
+// service-role permissions, even when the visitor is logged in.
+import { getServerSupabase } from '@/lib/supabase/public';
 import { createClient } from '@supabase/supabase-js';
 
 interface TokenVerificationRequest {
@@ -22,7 +24,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = createServerSupabaseClient();
+    const supabase = getServerSupabase();
 
     // Find and validate the verification token
     console.log('🔍 TOKEN VERIFICATION DEBUG: Looking up token in database');

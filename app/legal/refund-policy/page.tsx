@@ -20,7 +20,7 @@ export default function RefundPolicy() {
             NodeBN E-Commerce Platform
           </p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Effective Date: April 28, 2026 • Last Updated: April 28, 2026
+            Effective Date: December 21, 2026 • Last Updated: December 21, 2026
           </p>
         </div>
 
@@ -47,7 +47,7 @@ export default function RefundPolicy() {
                 At NodeBN, we strive to ensure customer satisfaction with every purchase. Our refund policy is designed to be fair, transparent, and customer-friendly while protecting the interests of our merchant partners.
               </p>
               <p>
-                Refunds are processed through our platform in coordination with payment gateways and merchants. We aim to resolve refund requests within 5-7 business days of approval.
+                Customers pay merchants directly by bank transfer or cash upon delivery, so approved refunds are paid by the merchant. We aim to resolve refund requests within 5-7 business days of approval.
               </p>
             </div>
           </section>
@@ -288,8 +288,6 @@ export default function RefundPolicy() {
                   <div>
                     <h4 className="font-medium text-slate-900 dark:text-white mb-2">Original Payment Method</h4>
                     <ul className="text-sm text-slate-700 dark:text-slate-300 space-y-1">
-                      <li>• Pocket: 2-3 business days</li>
-                      <li>• Visa/Mastercard: 5-10 business days</li>
                       <li>• Bank Transfer: 3-5 business days</li>
                     </ul>
                   </div>
@@ -365,7 +363,7 @@ export default function RefundPolicy() {
                 <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg border border-red-200 dark:border-red-800">
                   <h3 className="font-semibold text-red-800 dark:text-red-300 mb-2">Chargebacks</h3>
                   <p className="text-sm text-slate-700 dark:text-slate-300">
-                    Chargebacks initiated through payment gateways are handled separately and may incur additional fees. Merchants are responsible for chargeback resolution.
+                    NodeBN does not process card payments, so card chargebacks do not apply. If a bank reverses a transfer, the customer and merchant resolve it directly with their banks.
                   </p>
                 </div>
                 <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg border border-green-200 dark:border-green-800">
@@ -433,7 +431,7 @@ export default function RefundPolicy() {
                   <p>• Final refund decisions rest with the merchant, subject to platform policy compliance</p>
                 </div>
                 <p className="text-sm text-slate-600 dark:text-slate-400 mt-4">
-                  <strong>Last Updated:</strong> April 28, 2026 • <strong>Effective Date:</strong> April 28, 2026
+                  <strong>Last Updated:</strong> December 21, 2026 • <strong>Effective Date:</strong> December 21, 2026
                 </p>
               </div>
             </div>

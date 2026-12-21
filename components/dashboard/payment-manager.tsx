@@ -27,8 +27,6 @@ const BANK_LOGOS: Record<string, string> = {
   'Standard Chartered Brunei': '/images/banks/scb.png',
   'TAIB': '/images/banks/taib.png',
   'BIBD VCARD': '/images/banks/bibd-vcard.jpg',
-  'Pocket (not available yet)': '/images/banks/pocket.png',
-  'Visa/Mastercard (not available yet)': '/images/banks/visa.png',
   'Cash Upon Delivery': '/images/banks/cod.png',
 };
 
@@ -53,8 +51,6 @@ const BRUNEI_BANKS = [
   'Standard Chartered Brunei',
   'TAIB',
   'BIBD VCARD',
-  'Pocket (not available yet)',
-  'Visa/Mastercard (not available yet)',
   'Cash Upon Delivery',
 ];
 
@@ -149,7 +145,7 @@ function PaymentManager({ storeId, initialPayments, subscription }: Props) {
     }
 
     // Validate required fields
-    if (bankName !== 'Cash Upon Delivery' && bankName !== 'Pocket' && bankName !== 'Visa/Mastercard') {
+    if (bankName !== 'Cash Upon Delivery') {
       if (!accountNumber.trim() || !accountHolder.trim()) {
         setError("Account number and holder are required for this payment method.");
         return;
@@ -163,7 +159,7 @@ function PaymentManager({ storeId, initialPayments, subscription }: Props) {
       setError("Payment method is required.");
       return;
     }
-    if (bankName !== 'Cash Upon Delivery' && bankName !== 'Pocket' && bankName !== 'Visa/Mastercard' && (!accountNumber.trim() || !accountHolder.trim())) {
+    if (bankName !== 'Cash Upon Delivery' && (!accountNumber.trim() || !accountHolder.trim())) {
       setError("Account number and holder are required for this payment method.");
       return;
     }
@@ -345,7 +341,7 @@ function PaymentManager({ storeId, initialPayments, subscription }: Props) {
                     </SelectContent>
                   </Select>
                 </div>
-                 {bankName !== 'Cash Upon Delivery' && bankName !== 'Pocket' && bankName !== 'Visa/Mastercard' && (
+                 {bankName !== 'Cash Upon Delivery' && (
                   <>
                     <div className="space-y-2">
                       <Label htmlFor="payment-account">
@@ -368,24 +364,6 @@ function PaymentManager({ storeId, initialPayments, subscription }: Props) {
                     />
                     </div>
                   </>
-                )}
-                 {bankName === 'Pocket' && (
-                  <div className="rounded-lg bg-blue-50 border border-blue-200 p-3">
-                    <h4 className="font-semibold text-sm mb-2">Pocket Payout Information</h4>
-                    <p className="text-sm text-blue-800">
-                      Sellers will receive payouts via BIBD bank transfer with a 6% processing fee deducted from each transaction.
-                      Payouts are processed within 2-3 business days after successful payments.
-                    </p>
-                  </div>
-                )}
-                {bankName === 'Visa/Mastercard' && (
-                  <div className="rounded-lg bg-blue-50 border border-blue-200 p-3">
-                    <h4 className="font-semibold text-sm mb-2">Visa/Mastercard Payout Information</h4>
-                    <p className="text-sm text-blue-800">
-                      Sellers will receive payouts via BIBD bank transfer with a 6% processing fee deducted from each transaction.
-                      Payouts are processed within 2-3 business days after successful payments.
-                    </p>
-                  </div>
                 )}
                 <div className="flex items-center gap-2">
                   <Checkbox
