@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import crypto from 'crypto';
+import { POCKET_BASE_URL } from '@/lib/pocket';
 
 const POCKET_USERNAME = process.env.POCKET_USERNAME!;
 const POCKET_PASSWORD = process.env.POCKET_PASSWORD!;
 const POCKET_SECRET_KEY = process.env.POCKET_SECRET_KEY!;
-const POCKET_SANDBOX = process.env.POCKET_SANDBOX === 'true';
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 
 // AES-256-ECB encryption using createCipheriv
@@ -17,13 +17,33 @@ function encryptPayload(payload: any, secretKey: string): string {
 }
 
 export async function POST(request: NextRequest) {
-  const { orderId, amount, currency, returnUrl, bankName } = await request.json();
+  const { orderId, bankName } = await request.json();
 
-  if (!orderId || !amount || !currency) {
+  if (!orderId || typeof orderId !== 'string') {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
   }
 
-  const baseUrl = POCKET_SANDBOX ? 'https://staging.pocket.com' : 'https://api.pocket.com'; // Update with actual URLs
+  const supabase = createServerSupabaseClient();
+
+  // The amount always comes from the saved order, never from the browser.
+  const { data: order } = await supabase
+    .from('orders')
+    .select('id, total_cents, status')
+    .eq('id', orderId)
+    .single();
+
+  if (!order) {
+    return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+  }
+  if (order.status !== 'pending') {
+    return NextResponse.json({ error: 'Order is not awaiting payment' }, { status: 409 });
+  }
+  if (!Number.isInteger(order.total_cents) || order.total_cents <= 0) {
+    return NextResponse.json({ error: 'Invalid order amount' }, { status: 400 });
+  }
+  const amount = order.total_cents;
+
+  const baseUrl = POCKET_BASE_URL;
 
   // Create payment payload with optional payment method restrictions (v1.0.6)
   let paymentMethodParams: Record<string, boolean> = {};
@@ -47,8 +67,7 @@ export async function POST(request: NextRequest) {
   // Encrypt the payload
   const encryptedPayload = encryptPayload(payload, POCKET_SECRET_KEY);
 
-  console.log('Pocket payload:', payload);
-  console.log('Pocket encrypted payload:', encryptedPayload);
+  // Do not log the payload: it contains the Pocket username and password.
 
   // Step 1: Validate payment request
   const validateUrl = `${baseUrl}/validatePaymentRequest`;
@@ -79,7 +98,6 @@ export async function POST(request: NextRequest) {
   const checkoutSessionID = validateData.checkoutSessionID;
 
   // Update our order with pocket session ID
-  const supabase = createServerSupabaseClient();
   const { error: updateError } = await supabase
     .from('orders')
     .update({ pocket_order_ref: checkoutSessionID })

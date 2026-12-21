@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { CartLine } from '@/hooks/useCart';
+import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
+
+// Payment methods that are paid online through Pocket before the order counts.
+const ONLINE_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
 
 interface CustomerDetails {
   name: string;
@@ -20,9 +24,11 @@ interface CheckoutRequest {
   whatsappMessage: string;
   selectedPayment?: string;
   bankName?: string;
+  serviceId?: string;
+  promoCode?: string;
 }
 
-async function deductStockFromInventory(cartItems: CartLine[]) {
+async function deductStockFromInventory(cartItems: PricedLine[]) {
   const supabase = createServerSupabaseClient();
 
   console.log(`🔄 Processing ${cartItems.length} cart items for stock deduction`);
@@ -61,51 +67,60 @@ async function deductStockFromInventory(cartItems: CartLine[]) {
 export async function POST(request: NextRequest) {
   try {
     const body: CheckoutRequest = await request.json();
-  const { storeId, cartItems, customer, totalCents, currency, whatsappMessage, selectedPayment, bankName } = body;
+  const { storeId, cartItems, customer, whatsappMessage, selectedPayment, serviceId, promoCode } = body;
 
   console.log('🛒 API Checkout started for store:', storeId);
-  console.log('💳 Payment details:', { selectedPayment, bankName });
+  console.log('💳 Payment method id:', selectedPayment);
 
   // Validate input
   if (!cartItems || cartItems.length === 0) {
     return NextResponse.json({ error: 'Cart is empty' }, { status: 400 });
   }
+  if (!customer || typeof customer.name !== 'string' || !customer.name.trim()) {
+    return NextResponse.json({ error: 'Missing customer details' }, { status: 400 });
+  }
 
   const supabase = createServerSupabaseClient();
 
-  // Fallback: if bankName is not provided, try to get it from selectedPayment
-  let finalBankName = bankName;
-  if (!finalBankName && selectedPayment) {
+  // Work out prices, service fee and promo discount from the database.
+  // Prices and totals sent by the browser are ignored.
+  const priced = await priceOrder(supabase, {
+    storeId,
+    cartItems: cartItems.map((i) => ({
+      productId: i.productId,
+      variant_id: i.variant_id,
+      quantity: i.quantity,
+    })),
+    serviceId,
+    promoCode,
+  });
+  const totalCents = priced.totalCents;
+  const currency = priced.currency;
+
+  if (typeof body.totalCents === 'number' && body.totalCents !== totalCents) {
+    // The customer saw a different total (stale page or edited request).
+    return NextResponse.json(
+      { error: 'Prices have changed. Please refresh the page and try again.' },
+      { status: 409 },
+    );
+  }
+
+  // Payment method must belong to this store; its name comes from the database.
+  let finalBankName: string | undefined;
+  if (selectedPayment) {
     const { data: paymentData } = await supabase
       .from('payments')
       .select('bank_name')
       .eq('id', selectedPayment)
+      .eq('store_id', storeId)
       .single();
-    finalBankName = paymentData?.bank_name;
-    console.log('🔄 Fallback bankName lookup:', finalBankName);
+    if (!paymentData) {
+      return NextResponse.json({ error: 'Selected payment method is not available' }, { status: 409 });
+    }
+    finalBankName = paymentData.bank_name;
   }
 
-    // Debug authentication context
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    console.log('🔐 Checkout auth context:', {
-      user: user ? { id: user.id, email: user.email } : null,
-      authError: authError?.message,
-      env: {
-        hasServiceKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
-        nodeEnv: process.env.NODE_ENV
-      }
-    });
-
-    // Check if Pocket payment first
-    let isPocketPayment = false;
-    if (selectedPayment) {
-      const { data: paymentData } = await supabase
-        .from('payments')
-        .select('bank_name')
-        .eq('id', selectedPayment)
-        .single();
-      isPocketPayment = paymentData?.bank_name === 'Pocket';
-    }
+    const isPocketPayment = !!finalBankName && ONLINE_PAYMENT_METHODS.includes(finalBankName);
 
     // Create order using database function that bypasses RLS
     console.log('📝 Creating order via database function...');
@@ -167,7 +182,7 @@ export async function POST(request: NextRequest) {
     console.log('✅ Order created:', order?.id);
 
     // Create order items
-    const orderItems = cartItems.map(item => ({
+    const orderItems = priced.lines.map(item => ({
       order_id: order!.id,
       product_id: item.productId,
       variant_id: item.variant_id,
@@ -192,7 +207,7 @@ export async function POST(request: NextRequest) {
     // Deduct stock (skip for Pocket - deduct after payment confirmation)
     if (!isPocketPayment) {
       console.log('🏭 Deducting stock...');
-      await deductStockFromInventory(cartItems);
+      await deductStockFromInventory(priced.lines);
       console.log('✅ Stock deducted successfully');
     } else {
       console.log('💳 Skipping stock deduction for Pocket payment - will deduct after confirmation');
@@ -241,6 +256,9 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (error instanceof PricingError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error('❌ API Checkout error:', error);
     return NextResponse.json({
       error: error instanceof Error ? error.message : 'Internal server error'

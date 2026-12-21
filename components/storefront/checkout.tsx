@@ -935,6 +935,8 @@ export const Checkout = memo(function Checkout({
           whatsappMessage,
           selectedPayment,
           bankName: selectedPaymentData?.bank_name,
+          serviceId: selectedService,
+          promoCode: promoApplied ? promoCode : undefined,
         }),
       });
 
@@ -949,7 +951,6 @@ export const Checkout = memo(function Checkout({
 
       if (selectedPaymentData?.bank_name === 'Pocket' || selectedPaymentData?.bank_name === 'Visa/Mastercard') {
         // Handle Pocket/Visa payment
-        const returnUrl = window.location.origin;
         try {
           // Generate WhatsApp link for after payment redirect
           const whatsappLink = `https://wa.me/${sellerWhatsappNumber}?text=${encodeURIComponent(formatWhatsAppOrderMessage(
@@ -971,9 +972,6 @@ export const Checkout = memo(function Checkout({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               orderId,
-              amount: totalForDisplay,
-              currency,
-              returnUrl,
               bankName: selectedPaymentData?.bank_name,
             }),
           });
