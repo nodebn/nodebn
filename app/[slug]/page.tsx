@@ -11,6 +11,7 @@ import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
 import { storeAppMetadata } from "@/lib/store-icons";
 import { InstallPrompt } from "@/components/install-prompt";
+import { OrderUpdatesPrompt } from "@/components/storefront/order-updates-prompt";
 
 type PageProps = {
   params: { slug: string };
@@ -261,7 +262,8 @@ export default async function StorePage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
-      <InstallPrompt storeSlug={store.slug} storeName={store.name} />
+      <InstallPrompt storeSlug={store.slug} storeName={store.name} storeId={store.id} />
+      <OrderUpdatesPrompt storeId={store.id} storeName={store.name} />
       <StoreHeader
         name={store.name}
         description={store.description}

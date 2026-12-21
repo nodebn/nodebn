@@ -8,6 +8,8 @@ export type PushPayload = {
   url?: string;
   /** Notifications with the same tag replace each other. */
   tag?: string;
+  /** Icon to show; defaults to the NodeBN icon. */
+  icon?: string;
 };
 
 type VapidKeys = { public_key: string; private_key: string; subject: string };
@@ -25,22 +27,20 @@ export async function getVapidKeys(): Promise<VapidKeys | null> {
   return cachedKeys;
 }
 
+type SubscriptionRow = { id: string; endpoint: string; p256dh: string; auth: string };
+
 /**
- * Send a notification to every device a user turned alerts on for.
- * Never throws: a failed alert must not break checkout.
- * Returns how many devices it reached.
+ * Send one notification to a list of devices from `table`.
+ * Removes devices that no longer exist. Never throws.
  */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<number> {
+async function sendToSubscriptions(
+  table: "push_subscriptions" | "order_push_subscriptions",
+  subs: SubscriptionRow[],
+  payload: PushPayload,
+): Promise<number> {
   try {
     const keys = await getVapidKeys();
-    if (!keys) return 0;
-
-    const admin = getServerSupabase();
-    const { data: subs } = await admin
-      .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth")
-      .eq("user_id", userId);
-    if (!subs || subs.length === 0) return 0;
+    if (!keys || subs.length === 0) return 0;
 
     const body = JSON.stringify(payload);
     const results = await Promise.allSettled(
@@ -59,6 +59,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       ),
     );
 
+    const admin = getServerSupabase();
     const expired: string[] = [];
     const delivered: string[] = [];
     results.forEach((r, i) => {
@@ -71,8 +72,8 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       }
     });
 
-    if (expired.length) await admin.from("push_subscriptions").delete().in("id", expired);
-    if (delivered.length) {
+    if (expired.length) await admin.from(table).delete().in("id", expired);
+    if (delivered.length && table === "push_subscriptions") {
       await admin
         .from("push_subscriptions")
         .update({ last_success_at: new Date().toISOString() })
@@ -80,7 +81,39 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
     }
     return delivered.length;
   } catch (error) {
+    console.error("push send error:", error);
+    return 0;
+  }
+}
+
+/**
+ * Send a notification to every device a seller turned alerts on for.
+ * Never throws: a failed alert must not break checkout.
+ * Returns how many devices it reached.
+ */
+export async function sendPushToUser(userId: string, payload: PushPayload): Promise<number> {
+  try {
+    const { data: subs } = await getServerSupabase()
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth")
+      .eq("user_id", userId);
+    return sendToSubscriptions("push_subscriptions", subs ?? [], payload);
+  } catch (error) {
     console.error("sendPushToUser error:", error);
+    return 0;
+  }
+}
+
+/** Send a notification to the shopper devices following one order. Never throws. */
+export async function sendPushToOrder(orderId: string, payload: PushPayload): Promise<number> {
+  try {
+    const { data: subs } = await getServerSupabase()
+      .from("order_push_subscriptions")
+      .select("id, endpoint, p256dh, auth")
+      .eq("order_id", orderId);
+    return sendToSubscriptions("order_push_subscriptions", subs ?? [], payload);
+  } catch (error) {
+    console.error("sendPushToOrder error:", error);
     return 0;
   }
 }

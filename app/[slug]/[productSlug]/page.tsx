@@ -6,6 +6,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { ProductPageClient } from "@/components/storefront/product-page";
 import { storeAppMetadata } from "@/lib/store-icons";
 import { InstallPrompt } from "@/components/install-prompt";
+import { OrderUpdatesPrompt } from "@/components/storefront/order-updates-prompt";
 
 type PageProps = {
   params: { slug: string; productSlug: string };
@@ -92,7 +93,8 @@ export default async function ProductPage({ params }: PageProps) {
 
   return (
     <>
-      <InstallPrompt storeSlug={store.slug} storeName={store.name} />
+      <InstallPrompt storeSlug={store.slug} storeName={store.name} storeId={store.id} />
+      <OrderUpdatesPrompt storeId={store.id} storeName={store.name} />
       <ProductPageClient store={store} product={product} />
     </>
   );

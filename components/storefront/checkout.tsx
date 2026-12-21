@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLastOrder } from "@/lib/last-order";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Image from 'next/image';
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -931,6 +932,8 @@ export const Checkout = memo(function Checkout({
 
       const data = await result.json();
       console.log('✅ Checkout successful:', data);
+      // Remember the order so the store can offer order updates later.
+      if (data.orderId) saveLastOrder(storeId, data.orderId);
 
       // Open WhatsApp with the order details
       if (!sellerWhatsappNumber || sellerWhatsappNumber.trim() === '') {

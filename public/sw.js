@@ -1,6 +1,6 @@
 // NodeBN service worker: shows an offline page when a page can't load.
 // It does not cache pages, prices or stock, so shoppers always see live data.
-const CACHE = "nodebn-offline-v2";
+const CACHE = "nodebn-offline-v3";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -34,7 +34,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "NodeBN", {
       body: data.body || "",
-      icon: "/icons/icon-192.png",
+      icon: data.icon || "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       tag: data.tag,
       renotify: !!data.tag,

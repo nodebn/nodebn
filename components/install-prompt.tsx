@@ -1,5 +1,6 @@
 "use client";
 
+import { hasOrderPrompt } from "@/lib/last-order";
 import { useEffect, useState } from "react";
 import { Share, X } from "lucide-react";
 
@@ -15,7 +16,7 @@ const HIDE_DAYS = 30;
  * the home screen. Android/Chrome gets an Install button; iPhone/iPad get
  * instructions, because Safari has no install button for websites.
  */
-export function InstallPrompt({ storeSlug, storeName }: { storeSlug: string; storeName: string }) {
+export function InstallPrompt({ storeSlug, storeName, storeId }: { storeSlug: string; storeName: string; storeId?: string }) {
   const [mode, setMode] = useState<"hidden" | "android" | "ios">("hidden");
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const storageKey = `install-dismissed:${storeSlug}`;
@@ -29,6 +30,9 @@ export function InstallPrompt({ storeSlug, storeName }: { storeSlug: string; sto
       window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
     if (standalone) return;
+
+    // Don't stack two banners: the order-updates prompt goes first.
+    if (storeId && hasOrderPrompt(storeId)) return;
 
     const dismissedAt = Number(localStorage.getItem(storageKey) || 0);
     if (Date.now() - dismissedAt < HIDE_DAYS * 24 * 60 * 60 * 1000) return;
@@ -60,7 +64,7 @@ export function InstallPrompt({ storeSlug, storeName }: { storeSlug: string; sto
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [storageKey]);
+  }, [storageKey, storeId]);
 
   const dismiss = () => {
     localStorage.setItem(storageKey, String(Date.now()));

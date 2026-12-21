@@ -304,6 +304,9 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
       });
 
       console.log('✅ Order status updated:', { orderId, uiStatus, databaseStatus });
+
+      // Notify the shopper's phone, if they asked for order updates.
+      fetch(`/api/orders/${orderId}/notify`, { method: 'POST' }).catch(() => {});
     } catch (error) {
       console.error('❌ Error updating order status:', error);
       alert('Failed to update order status');
