@@ -5,6 +5,7 @@ import { getServerSupabase } from '@/lib/supabase/public';
 import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
+import { buildSellerOrderAlert } from '@/lib/order-alert';
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
 const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
@@ -242,8 +243,16 @@ export async function POST(request: NextRequest) {
 
         // Phone alert to the seller's own devices (never to shoppers).
         const devices = await sendPushToUser(store.owner_id, {
-          title: `🛒 New order · ${store.name}`,
-          body: `${currency} ${(totalCents / 100).toFixed(2)} from ${customer.name.trim()}${finalBankName ? ` · ${finalBankName}` : ''}`,
+          ...buildSellerOrderAlert({
+            orderId: order!.id,
+            storeName: store.name,
+            customerName: customer.name.trim(),
+            serviceName: customer.address?.trim(),
+            paymentMethod: finalBankName,
+            lines: priced.lines,
+            totalCents,
+            currency,
+          }),
           url: '/dashboard?tab=orders',
           tag: `order-${order!.id}`,
         });
