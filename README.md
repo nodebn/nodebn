@@ -1,0 +1,211 @@
+# NodeBN
+
+WhatsApp storefronts for sellers in Brunei. Each seller gets a store at
+`nodebn.vercel.app/<store-slug>`. Shoppers browse, add to cart and place an
+order, which is sent to the seller on WhatsApp. Shoppers pay by bank transfer
+or cash on delivery, directly to the seller; NodeBN never handles the money.
+
+Live site: <https://nodebn.vercel.app>
+
+## Features
+
+**For shoppers**
+- Store, category and product pages with variants and stock levels
+- Cart and checkout, with services, promo codes and payment methods set by the seller
+- Order confirmation ("Order #A1B2C3D4 placed") with a **Continue to WhatsApp** button
+- Installable as an app: each store can be added to the home screen with its own name and logo
+- Optional notifications when the seller updates the order (paid, in progress, complete, cancelled)
+
+**For sellers** (`/dashboard`)
+- Store settings, logo, products, variants, categories, services, promo codes and payment methods
+- Orders list with statuses: Pending → Paid → In progress → Fulfilled / Cancelled
+- **New order alerts** on their phone, with the amount, customer, items, payment and service
+- Subscription plans (free, starter, professional, enterprise) with product and feature limits
+
+**Payment methods:** bank transfer (BIBD, BIBD VCard, Baiduri, TAIB, Standard
+Chartered) and cash on delivery. Online card and e-wallet payments (Pocket,
+Visa/Mastercard) have been removed.
+
+## Tech stack
+
+- **Next.js 14** (App Router, TypeScript), Tailwind CSS, shadcn/ui
+- **Supabase**: Postgres, Auth, Storage (product images and logos), Row Level Security
+- **Vercel** hosting; the production branch is `master`
+- **Resend** for emails (seller verification, subscription updates)
+- **Web Push** (`web-push`, VAPID) for seller and shopper notifications
+- **sharp** to turn store logos into square app icons
+
+## Project structure
+
+```
+app/
+  [slug]/                      Storefront: store, category and product pages
+  dashboard/                   Seller dashboard
+  api/
+    checkout/                  Places orders; prices are calculated here, on the server
+    orders/[id]/notify/        Sends the shopper a notification after a status change
+    push/                      Turn alerts on/off, test alert, public key, shopper subscribe
+    manifest/[slug]/           Web app manifest for each store
+    store-icon/[slug]/         Store logo as a square PNG icon (180, 192, 512)
+    seller-register/, verify-seller-token/, complete-seller-setup*/   Seller sign-up
+    webhooks/subscription-update/   Emails sellers when their plan changes
+  legal/                       Terms of service, refund policy, privacy policy
+components/
+  storefront/                  Store UI: checkout, order confirmation, order-updates prompt
+  dashboard/                   Seller UI: orders, products, payments, order alerts card
+  install-prompt.tsx           "Add to home screen" banner on phones
+lib/
+  pricing.ts                   Server-side order pricing (products, variants, services, promos)
+  push.ts                      Sends push notifications to sellers and shoppers
+  order-alert.ts               Wording of the seller's new order alert
+  store-icons.ts               Tab and home-screen icon metadata for stores
+  supabase/                    Supabase clients (see "Supabase clients" below)
+public/
+  sw.js                        Service worker: offline page and push notifications
+  manifest.json                NodeBN's own app manifest (opens /dashboard)
+  icons/                       NodeBN app and tab icons
+supabase/
+  setup.sql                    Original schema
+  migrations/                  Database changes, in order (see below)
+  checks/security_check.sql    Read-only check of RLS, policies and function access
+edge-functions/functions/check-expiry/   Supabase Edge Function that expires subscriptions
+```
+
+The root folder also contains older one-off SQL, debug scripts and planning
+notes (`*.md`, `*.sql`, `*.js`). They are not used by the app.
+
+## Running locally
+
+Requires Node.js 18 or newer.
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env.local
+```
+
+Fill in `.env.local` (see below), then:
+
+```bash
+npm run dev
+```
+
+Open <http://localhost:3000>. Other scripts: `npm run build`, `npm run start`, `npm run lint`.
+
+### Environment variables
+
+| Variable | Required | What it's for |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public (anon) key, used in the browser |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase admin key. **Server only, never expose it.** Checkout, seller sign-up and notifications depend on it |
+| `NEXT_PUBLIC_APP_URL` | Yes | Site address, e.g. `https://nodebn.vercel.app`, used in links and emails |
+| `RESEND_API_KEY` | For emails | Resend API key |
+| `EMAIL_FROM` | For emails | Sender address |
+| `EMAIL_SERVICE` | No | `resend` (default) or `sendgrid` |
+| `SENDGRID_API_KEY` | If SendGrid | SendGrid API key |
+| `ADMIN_EMAIL` | No | Receives new seller sign-up notices (defaults to `EMAIL_FROM`) |
+| `NEXT_PUBLIC_SITE_URL` | No | Site address used in some email links |
+
+In Vercel, set these under **Settings → Environment Variables**, for both
+Production and Preview. Mark the service-role key as **Secret**.
+
+Push notification keys are **not** environment variables: they live in the
+database (see "Push notifications").
+
+## Database
+
+The schema started from `supabase/setup.sql`. Later changes are in
+`supabase/migrations/`, and must be run in filename order:
+
+| Migration | What it does |
+|---|---|
+| `20261221000000_lock_down_orders_and_subscriptions.sql` | Removes open insert policies on orders and order items, stops sellers editing their own subscription, turns RLS on for seller verification tokens, and limits order and stock functions to the server |
+| `20261221020000_push_notifications.sql` | Adds `push_subscriptions` (seller devices) and `push_config` (VAPID keys) |
+| `20261221030000_order_push_subscriptions.sql` | Adds `order_push_subscriptions` (shopper devices, one per order) |
+
+All three are applied to the production database. To run one, paste it into
+Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
+
+To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
+It's read-only and lists RLS status, policies, and who can run the order and
+stock functions.
+
+## Security rules
+
+These were put in place after a security review. Keep them when changing the code:
+
+- **Never trust prices from the browser.** `/api/checkout` recalculates every
+  price, service fee and promo discount from the database (`lib/pricing.ts`),
+  and rejects the order if the total the shopper saw doesn't match.
+- **The service-role key stays on the server.** The public (anon) key can read
+  storefront data but cannot create orders, change plans, read verification
+  tokens or call the order and stock functions.
+- **Use the right Supabase client** (`lib/supabase/`):
+  - `getServerSupabase()`: admin access, no login cookie. Use it in API routes that must work regardless of who is logged in (checkout, seller sign-up, notifications).
+  - `createServerSupabaseClient()`: carries the visitor's login cookie. Use it to find out **who** is logged in (`auth.getUser()`), not for admin work, because a logged-in visitor's requests run with their own permissions.
+  - `getPublicSupabase()` and `createBrowserSupabaseClient()`: public and browser access, limited by RLS.
+- **Shopper notifications** can only be turned on for open orders from the last
+  48 hours, at most 5 devices per order. Only the store owner can trigger them,
+  and the status is read from the database.
+
+## Push notifications
+
+- **Seller alerts:** a seller taps **Turn on order alerts** in the dashboard.
+  Each new order sends "💰 New order #… · BND …" with the details to that
+  seller's devices only.
+- **Shopper alerts:** after ordering, the confirmation offers **Notify me about
+  this order**. When the seller changes the status, the shopper gets a
+  notification with the order number. Devices are unlinked once the order is
+  fulfilled or cancelled, and old links are removed after 30 days.
+- **iPhone:** Apple only allows web notifications in apps added to the home
+  screen (iOS 16.4+). Android works in Chrome.
+- **Keys:** the VAPID key pair is stored in the server-only `push_config` table.
+  **Don't change it**, because that silently disconnects every registered device.
+  For a new Supabase project, create one row:
+
+  ```bash
+  node -e "const k=require('web-push').generateVAPIDKeys();console.log(\"insert into push_config (id, public_key, private_key, subject) values (1, '\"+k.publicKey+\"', '\"+k.privateKey+\"', 'mailto:support@nodebn.com');\")"
+  ```
+
+  Run the printed SQL in the Supabase SQL Editor. Don't commit or share the private key.
+
+## App install (PWA)
+
+- `public/manifest.json` is NodeBN's own app, which opens the dashboard.
+- Each store has its own manifest at `/api/manifest/<slug>`. Its icons come from
+  the store's uploaded logo via `/api/store-icon/<slug>`, falling back to the
+  NodeBN icon.
+- `public/sw.js` only shows an offline page and handles notifications. It does
+  **not** cache pages, so shoppers always see live prices and stock.
+- After a deploy, installed apps pick up changes automatically. iPhones never
+  update a home-screen icon or name after it's added; users must remove the app
+  and add it again to see a new icon.
+
+## Deploying
+
+Vercel deploys automatically:
+- **Pull requests** get a preview link (`nodebn-git-<branch>-nodebns-projects.vercel.app`).
+  Previews use the same Supabase database as production, so test orders show up
+  in real dashboards. Delete them afterwards.
+- **Merging into `master`** deploys to production.
+
+If a merge deploys but `nodebn.vercel.app` still shows the old version, open
+Vercel → **Deployments** and check the newest one has the **Current** badge. If
+it doesn't, click **⋯ → Promote**. This happens after a manual rollback, which
+turns off automatic domain assignment.
+
+Before merging changes that need a database migration, run the migration first
+if the new code depends on it, and check `security_check.sql` afterwards.
+
+## Known follow-ups
+
+- `/api/webhooks/subscription-update` accepts requests from anyone; it should
+  check a shared secret from the Supabase database webhook.
+- Active promo codes are readable from the browser, so a shopper could list a
+  store's codes. Validation already happens on the server.
+- Store pages make many database requests one after another and aren't cached.
+  Moving Vercel's function region next to the Supabase database (Tokyo) and
+  batching the queries would speed them up.
