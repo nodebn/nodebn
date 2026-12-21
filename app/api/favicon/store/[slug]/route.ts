@@ -24,7 +24,7 @@ export async function GET(
     if (error || !store?.logo_url) {
       // Return default favicon if no store logo
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || request.headers.get('host')
-      const faviconUrl = baseUrl ? `https://${baseUrl}/favicon.svg` : '/favicon.svg'
+      const faviconUrl = baseUrl ? `https://${baseUrl}/favicon.ico` : '/favicon.ico'
       return NextResponse.redirect(faviconUrl)
     }
 
@@ -34,7 +34,7 @@ export async function GET(
   } catch (error) {
     console.error('Favicon API error:', error)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || request.headers.get('host')
-    const faviconUrl = baseUrl ? `https://${baseUrl}/favicon.svg` : '/favicon.svg'
+    const faviconUrl = baseUrl ? `https://${baseUrl}/favicon.ico` : '/favicon.ico'
     return NextResponse.redirect(faviconUrl)
   }
 }
