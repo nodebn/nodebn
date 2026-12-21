@@ -20,7 +20,7 @@ export default function PrivacyPolicy() {
             NodeBN E-Commerce Platform
           </p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Effective Date: April 28, 2026 • Last Updated: April 28, 2026
+            Effective Date: December 21, 2026 • Last Updated: December 21, 2026
           </p>
         </div>
 
@@ -67,7 +67,7 @@ export default function PrivacyPolicy() {
                     <li>• <strong>Account Information:</strong> Name, email address, phone number, business details</li>
                     <li>• <strong>Store Information:</strong> Store name, description, contact details, product listings</li>
                     <li>• <strong>Order Information:</strong> Customer details, delivery addresses, order history</li>
-                    <li>• <strong>Payment Information:</strong> Payment method details (processed securely by payment gateways)</li>
+                    <li>• <strong>Payment Information:</strong> The payment method you choose at checkout. We do not collect card numbers or bank login details</li>
                     <li>• <strong>Communication Data:</strong> WhatsApp messages, customer service inquiries</li>
                   </ul>
                 </div>
@@ -149,7 +149,7 @@ export default function PrivacyPolicy() {
               <div className="bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-6 border border-yellow-200 dark:border-yellow-800">
                 <h3 className="font-semibold text-yellow-800 dark:text-yellow-300 mb-3">Permitted Sharing</h3>
                 <ul className="space-y-2 text-sm">
-                  <li><strong>Payment Processors:</strong> Payment information shared with Pocket, Visa, Mastercard for transaction processing</li>
+                  <li><strong>Merchants:</strong> Your order details, name and WhatsApp number are shared with the merchant you order from, so they can confirm payment and fulfil your order</li>
                   <li><strong>Service Providers:</strong> Trusted third parties who assist in platform operations (hosting, analytics)</li>
                   <li><strong>Legal Requirements:</strong> When required by law or to protect platform safety</li>
                   <li><strong>Business Transfers:</strong> In case of merger, acquisition, or asset sale</li>
@@ -355,7 +355,7 @@ export default function PrivacyPolicy() {
                   For privacy-related questions, concerns about data processing, or to exercise your rights under this Privacy Policy, please contact our Data Protection Officer.
                 </p>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                  <strong>Last Updated:</strong> April 28, 2026 • <strong>Effective Date:</strong> April 28, 2026
+                  <strong>Last Updated:</strong> December 21, 2026 • <strong>Effective Date:</strong> December 21, 2026
                 </p>
               </div>
             </div>
