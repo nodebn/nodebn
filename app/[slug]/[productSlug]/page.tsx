@@ -4,6 +4,7 @@ import { Metadata } from "next";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { BRAND_NAME } from "@/lib/brand";
 import { ProductPageClient } from "@/components/storefront/product-page";
+import { storeIcons } from "@/lib/store-icons";
 
 type PageProps = {
   params: { slug: string; productSlug: string };
@@ -14,7 +15,7 @@ async function getStoreAndProduct(storeSlug: string, productSlug: string) {
 
   const { data: store } = await supabase
     .from("stores")
-    .select("id, name, slug, description, whatsapp_number, theme_color")
+    .select("id, name, slug, description, whatsapp_number, theme_color, logo_url")
     .eq("slug", storeSlug)
     .eq("is_active", true)
     .single();
@@ -70,6 +71,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: `${product.name} - ${store.name}`,
     description: product.description || `${product.name} from ${store.name} · ${BRAND_NAME}`,
+    icons: storeIcons(store.logo_url),
   };
 }
 

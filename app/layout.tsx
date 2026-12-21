@@ -6,6 +6,7 @@ import { BRAND_DESCRIPTION, BRAND_NAME } from "@/lib/brand";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
+import { DEFAULT_ICONS } from "@/lib/store-icons";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -30,6 +31,7 @@ export const metadata: Metadata = {
   },
   description: BRAND_DESCRIPTION,
   manifest: '/manifest.json',
+  icons: DEFAULT_ICONS,
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
