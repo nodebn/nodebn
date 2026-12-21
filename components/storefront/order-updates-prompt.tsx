@@ -10,36 +10,9 @@ import {
   rememberFollowing,
   setLastOrderState,
 } from "@/lib/last-order";
+import { isIosDevice, linkDeviceToOrder, pushSupported } from "@/lib/order-updates-client";
 
 type Mode = "hidden" | "offer" | "ios-tip" | "following";
-
-function urlBase64ToUint8Array(base64: string) {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-function pushSupported() {
-  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-}
-
-/** Link this device to an order. Assumes notification permission is granted. */
-async function linkDeviceToOrder(orderId: string) {
-  const keyRes = await fetch("/api/push/public-key");
-  if (!keyRes.ok) throw new Error("no key");
-  const { publicKey } = await keyRes.json();
-  const reg = await navigator.serviceWorker.register("/sw.js");
-  await navigator.serviceWorker.ready;
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
-  const res = await fetch("/api/push/order-subscribe", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ orderId, subscription: sub.toJSON() }),
-  });
-  if (!res.ok) throw new Error("save failed");
-}
 
 /**
  * After a shopper orders (and comes back from WhatsApp), offers to notify
@@ -62,9 +35,7 @@ export function OrderUpdatesPrompt({ storeId, storeName }: { storeId: string; st
     setOrderId(order.orderId);
 
     if (!pushSupported()) {
-      const ua = navigator.userAgent;
-      const isIos = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && navigator.maxTouchPoints > 1);
-      setMode(isIos ? "ios-tip" : "hidden");
+      setMode(isIosDevice() ? "ios-tip" : "hidden");
       return;
     }
     if (Notification.permission === "denied") {

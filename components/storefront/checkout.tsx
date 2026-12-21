@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderPlacedDialog } from "@/components/storefront/order-placed-dialog";
 import { saveLastOrder } from "@/lib/last-order";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Image from 'next/image';
@@ -115,6 +116,23 @@ export function formatWhatsAppOrderMessage(
 /**
  * Encodes the order, opens WhatsApp (same tab) via wa.me, and navigates away.
  */
+/** https://wa.me link with the order message; opens the WhatsApp app on phones. */
+export function buildWhatsAppUrl(
+  sellerNumber: string,
+  cartItems: CartLine[],
+  customer: CustomerDetails,
+  storeName: string,
+  totalCents: number,
+  currency: string,
+  paymentMethod?: string,
+  paymentDetails?: { bank_name: string; account_number: string; account_holder: string },
+): string | null {
+  const phone = digitsOnly(sellerNumber);
+  if (!phone) return null;
+  const body = formatWhatsAppOrderMessage(storeName, cartItems, customer, totalCents, currency, paymentMethod, paymentDetails);
+  return `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+}
+
 export function generateWhatsAppLink(
   sellerNumber: string,
   cartItems: CartLine[],
@@ -627,6 +645,7 @@ export const Checkout = memo(function Checkout({
   const [fulfilmentDate, setFulfilmentDate] = useState("");
   const [fulfilmentTime, setFulfilmentTime] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState<{ orderId: string; whatsappUrl: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [limitExceeded, setLimitExceeded] = useState(false);
@@ -935,18 +954,19 @@ export const Checkout = memo(function Checkout({
       // Remember the order so the store can offer order updates later.
       if (data.orderId) saveLastOrder(storeId, data.orderId);
 
-      // Open WhatsApp with the order details
+      // Confirm the order, offer order updates, then open WhatsApp from the shopper's tap.
       if (!sellerWhatsappNumber || sellerWhatsappNumber.trim() === '') {
         alert('Seller WhatsApp number not available. Please contact the seller directly.');
         return;
       }
-      setTimeout(() => {
-        generateWhatsAppLink(sellerWhatsappNumber, cartForThisStore, customer, storeName, totalForDisplay, currency, selectedPaymentData?.bank_name, selectedPaymentData ? {
-          bank_name: selectedPaymentData.bank_name,
-          account_number: selectedPaymentData.account_number,
-          account_holder: selectedPaymentData.account_holder,
-        } : undefined);
-      }, 500);
+      const waUrl = buildWhatsAppUrl(sellerWhatsappNumber, cartForThisStore, customer, storeName, totalForDisplay, currency, selectedPaymentData?.bank_name, selectedPaymentData ? {
+        bank_name: selectedPaymentData.bank_name,
+        account_number: selectedPaymentData.account_number,
+        account_holder: selectedPaymentData.account_holder,
+      } : undefined);
+      if (waUrl && data.orderId) {
+        setPlacedOrder({ orderId: data.orderId, whatsappUrl: waUrl });
+      }
     } catch (err) {
       console.error('Checkout error:', err);
       setError(err instanceof Error ? err.message : "Failed to place order");
@@ -1151,6 +1171,16 @@ export const Checkout = memo(function Checkout({
           <MessageCircle className="size-5" />
           {isSubmitting ? "Placing Order..." : "Order on WhatsApp"}
         </Button>
+        {placedOrder && (
+          <OrderPlacedDialog
+            open
+            onOpenChange={(o) => { if (!o) setPlacedOrder(null); }}
+            storeId={storeId}
+            storeName={storeName}
+            orderId={placedOrder.orderId}
+            whatsappUrl={placedOrder.whatsappUrl}
+          />
+        )}
         </div>
       </div>
     </ErrorBoundary>
