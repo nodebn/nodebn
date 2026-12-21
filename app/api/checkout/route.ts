@@ -3,8 +3,8 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 
-// Payment methods that are paid online through Pocket before the order counts.
-const ONLINE_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
+// Online payment through Pocket (including Visa/Mastercard) has been retired.
+const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
 
 interface CustomerDetails {
   name: string;
@@ -114,13 +114,12 @@ export async function POST(request: NextRequest) {
       .eq('id', selectedPayment)
       .eq('store_id', storeId)
       .single();
-    if (!paymentData) {
+    if (!paymentData || RETIRED_PAYMENT_METHODS.includes(paymentData.bank_name)) {
       return NextResponse.json({ error: 'Selected payment method is not available' }, { status: 409 });
     }
     finalBankName = paymentData.bank_name;
   }
 
-    const isPocketPayment = !!finalBankName && ONLINE_PAYMENT_METHODS.includes(finalBankName);
 
     // Create order using database function that bypasses RLS
     console.log('📝 Creating order via database function...');
@@ -157,7 +156,7 @@ export async function POST(request: NextRequest) {
             fulfilment_date: customer.fulfilmentDate,
             fulfilment_time: customer.fulfilmentTime,
             payment_method: finalBankName,
-            status: isPocketPayment ? 'pending' : 'completed', // Pending for Pocket until payment confirmed
+            status: 'completed',
           })
         .select('id')
         .single();
@@ -204,19 +203,14 @@ export async function POST(request: NextRequest) {
 
     console.log('✅ Order items created');
 
-    // Deduct stock (skip for Pocket - deduct after payment confirmation)
-    if (!isPocketPayment) {
-      console.log('🏭 Deducting stock...');
-      await deductStockFromInventory(priced.lines);
-      console.log('✅ Stock deducted successfully');
-    } else {
-      console.log('💳 Skipping stock deduction for Pocket payment - will deduct after confirmation');
-    }
+    console.log('🏭 Deducting stock...');
+    await deductStockFromInventory(priced.lines);
+    console.log('✅ Stock deducted successfully');
 
-    // Mark order as completed (or pending for Pocket)
+    // Mark order as completed
     const { error: updateError } = await supabase
       .from('orders')
-      .update({ status: isPocketPayment ? 'pending' : 'completed', updated_at: new Date().toISOString() })
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
       .eq('id', order!.id);
 
     if (updateError) {

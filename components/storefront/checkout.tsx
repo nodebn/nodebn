@@ -45,8 +45,9 @@ const BANK_LOGOS: Record<string, string> = {
   'TAIB': '/images/banks/taib.png',
   'BIBD VCARD': '/images/banks/bibd-vcard.jpg',
   'Cash Upon Delivery': '/images/banks/cod.png',
-  'Pocket': '/images/banks/pocket.png', // Add Pocket logo
 };
+
+const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
 
 function digitsOnly(whatsappNumber: string) {
   return whatsappNumber.replace(/\D/g, "");
@@ -98,8 +99,6 @@ export function formatWhatsAppOrderMessage(
     lines.push("", `*Payment:* ${paymentMethod}`);
     if (paymentMethod === 'Cash Upon Delivery') {
       lines.push("Pay cash upon delivery. Discuss delivery fee in this chat.");
-    } else if (paymentMethod === 'Pocket') {
-      // No additional instructions for Pocket - it's handled automatically
     } else if (paymentDetails) {
       lines.push("After transferring payment, please reply with the receipt screenshot in this chat.");
       lines.push(`*Account:* ${paymentDetails.account_number}`);
@@ -501,7 +500,7 @@ const PaymentCard = memo(function PaymentCard({
                       )}
                       <p className="font-medium">{payment.bank_name}</p>
                     </div>
-                  {payment.bank_name !== 'Cash Upon Delivery' && payment.bank_name !== 'Pocket' && payment.bank_name !== 'Visa/Mastercard' && (
+                  {payment.bank_name !== 'Cash Upon Delivery' && (
                     <>
                       <p className="text-sm text-gray-600">
                         {payment.bank_name === 'BIBD VCARD' ? 'Phone' : 'Account'}: {payment.account_number}
@@ -522,23 +521,7 @@ const PaymentCard = memo(function PaymentCard({
             <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside">
               {(() => {
                 const payment = payments.find(p => p.id === selectedPayment);
-                if (payment?.bank_name === 'Pocket') {
-                  return (
-                    <>
-                      <li>Click &ldquo;Order on WhatsApp&rdquo; below to proceed to payment</li>
-                      <li>Complete payment via Pocket e-wallet</li>
-                      <li>You will be redirected to WhatsApp after payment confirmation</li>
-                    </>
-                  );
-                } else if (payment?.bank_name === 'Visa/Mastercard') {
-                  return (
-                    <>
-                      <li>Click &ldquo;Order on WhatsApp&rdquo; below to proceed to payment</li>
-                      <li>Complete payment using Visa or Mastercard</li>
-                      <li>You will be redirected to WhatsApp after payment confirmation</li>
-                    </>
-                  );
-                } else if (payment?.bank_name === 'Cash Upon Delivery') {
+                if (payment?.bank_name === 'Cash Upon Delivery') {
                   return (
                     <>
                       <li>Click &ldquo;Order on WhatsApp&rdquo; below to send order details</li>
@@ -739,7 +722,8 @@ export const Checkout = memo(function Checkout({
         .select("id, bank_name, account_number, account_holder")
         .eq("store_id", storeId)
         .eq("is_active", true);
-      setPayments(data || []);
+      // Pocket and Visa/Mastercard are no longer offered; hide any old entries.
+      setPayments((data || []).filter((p) => !RETIRED_PAYMENT_METHODS.includes(p.bank_name)));
     };
     fetchServices();
     fetchPromos();
@@ -947,59 +931,19 @@ export const Checkout = memo(function Checkout({
 
       const data = await result.json();
       console.log('✅ Checkout successful:', data);
-      const { orderId } = data;
 
-      if (selectedPaymentData?.bank_name === 'Pocket' || selectedPaymentData?.bank_name === 'Visa/Mastercard') {
-        // Handle Pocket/Visa payment
-        try {
-          // Generate WhatsApp link for after payment redirect
-          const whatsappLink = `https://wa.me/${sellerWhatsappNumber}?text=${encodeURIComponent(formatWhatsAppOrderMessage(
-            storeName,
-            cartForThisStore,
-            customer,
-            totalForDisplay,
-            currency,
-            selectedPaymentData?.bank_name,
-            selectedPaymentData ? {
-              bank_name: selectedPaymentData.bank_name,
-              account_number: selectedPaymentData.account_number,
-              account_holder: selectedPaymentData.account_holder,
-            } : undefined,
-          ))}`;
-
-          const paymentResult = await fetch('/api/payments/pocket/initiate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              orderId,
-              bankName: selectedPaymentData?.bank_name,
-            }),
-          });
-
-          if (!paymentResult.ok) {
-            throw new Error('Payment initiation failed');
-          }
-
-          const paymentData = await paymentResult.json();
-          window.location.href = paymentData.paymentUrl; // Redirect to Pocket payment
-        } catch (paymentError) {
-          console.error('Pocket payment error:', paymentError);
-          setError('Payment initiation failed. Please try again.');
-        }
-      } else {
-        // Open WhatsApp for other payments
-        if (!sellerWhatsappNumber || sellerWhatsappNumber.trim() === '') {
-          alert('Seller WhatsApp number not available. Please contact the seller directly.');
-          return;
-        }
-        setTimeout(() => {
-          generateWhatsAppLink(sellerWhatsappNumber, cartForThisStore, customer, storeName, totalForDisplay, currency, selectedPaymentData?.bank_name, selectedPaymentData ? {
-            bank_name: selectedPaymentData.bank_name,
-            account_number: selectedPaymentData.account_number,
-            account_holder: selectedPaymentData.account_holder,
-          } : undefined);
-        }, 500);
+      // Open WhatsApp with the order details
+      if (!sellerWhatsappNumber || sellerWhatsappNumber.trim() === '') {
+        alert('Seller WhatsApp number not available. Please contact the seller directly.');
+        return;
       }
+      setTimeout(() => {
+        generateWhatsAppLink(sellerWhatsappNumber, cartForThisStore, customer, storeName, totalForDisplay, currency, selectedPaymentData?.bank_name, selectedPaymentData ? {
+          bank_name: selectedPaymentData.bank_name,
+          account_number: selectedPaymentData.account_number,
+          account_holder: selectedPaymentData.account_holder,
+        } : undefined);
+      }, 500);
     } catch (err) {
       console.error('Checkout error:', err);
       setError(err instanceof Error ? err.message : "Failed to place order");
