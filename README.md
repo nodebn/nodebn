@@ -14,13 +14,18 @@ Live site: <https://nodebn.vercel.app>
 - Cart and checkout, with services, promo codes and payment methods set by the seller
 - Order confirmation ("Order #A1B2C3D4 placed") with a **Continue to WhatsApp** button
 - Installable as an app: each store can be added to the home screen with its own name and logo
-- Optional notifications when the seller updates the order (paid, in progress, complete, cancelled)
+- Optional notifications when the seller updates the order (paid, in progress, complete, cancelled), with the order number
+- Fast pages: cached and served from Tokyo next to the database; product pages load before they're tapped
+- No surprise reloads: switching to WhatsApp and back keeps the cart and typed details; after 5+ minutes away, prices and stock update quietly in place
+- The cart empties once an order is placed, so returning from WhatsApp can't order twice
 
 **For sellers** (`/dashboard`)
 - Store settings, logo, products, variants, categories, services, promo codes and payment methods
-- Orders list with statuses: Pending → Paid → In progress → Fulfilled / Cancelled
+- Orders tab with statuses Pending → Paid → In progress → Fulfilled / Cancelled, and tabs All · Unpaid · To Deliver · Completed · Archived
+  - **Cancel** returns the items to stock (un-cancelling takes them again)
+  - **Archive** hides orders without changing them; **Delete permanently** only works on archived orders and returns any stock still held
 - **New order alerts** on their phone, with the amount, customer, items, payment and service
-- Subscription plans (free, starter, professional, enterprise) with product and feature limits
+- Plans Free / Starter / Professional / Enterprise (BND 0 / 15 / 45 / 139 a month). Paid plans have higher limits and no "Powered by NodeBN" branding. Plans can have an end date, with reminders before it (see "Plans and expiry")
 
 **Payment methods:** bank transfer (BIBD, BIBD VCard, Baiduri, TAIB, Standard
 Chartered) and cash on delivery. Online card and e-wallet payments (Pocket,
@@ -43,7 +48,10 @@ app/
   dashboard/                   Seller dashboard
   api/
     checkout/                  Places orders; prices are calculated here, on the server
-    orders/[id]/notify/        Sends the shopper a notification after a status change
+    orders/manage/             Seller order actions: status, archive, restore, delete
+    orders/[id]/notify/        Sends the shopper a notification about an order's status
+    cron/plans/                Daily plan check: reminders and expiry (Vercel Cron)
+    revalidate/                Refreshes a store's cached pages (store owner only)
     push/                      Turn alerts on/off, test alert, public key, shopper subscribe
     manifest/[slug]/           Web app manifest for each store
     store-icon/[slug]/         Store logo as a square PNG icon (180, 192, 512)
@@ -51,11 +59,16 @@ app/
     webhooks/subscription-update/   Emails sellers when their plan changes
   legal/                       Terms of service, refund policy, privacy policy
 components/
-  storefront/                  Store UI: checkout, order confirmation, order-updates prompt
+  storefront/                  Store UI: checkout, order confirmation, order-updates prompt, quiet refresh
   dashboard/                   Seller UI: orders, products, payments, order alerts card
   install-prompt.tsx           "Add to home screen" banner on phones
 lib/
   pricing.ts                   Server-side order pricing (products, variants, services, promos)
+  plans.ts                     Plan prices, limits, features and expiry rule (one source for everything)
+  store-plan.ts                A store's current plan for storefront pages (cached per request)
+  refresh-store.ts             Refreshes a store's cached pages after edits, orders and order changes
+  order-notify.ts              Wording and sending of shopper order-status notifications
+  last-order.ts                Remembers a shopper's latest order on their device
   push.ts                      Sends push notifications to sellers and shoppers
   order-alert.ts               Wording of the seller's new order alert
   store-icons.ts               Tab and home-screen icon metadata for stores
@@ -68,7 +81,7 @@ supabase/
   setup.sql                    Original schema
   migrations/                  Database changes, in order (see below)
   checks/security_check.sql    Read-only check of RLS, policies and function access
-edge-functions/functions/check-expiry/   Supabase Edge Function that expires subscriptions
+edge-functions/functions/check-expiry/   Older Supabase Edge Function for expiry (replaced by /api/cron/plans)
 ```
 
 The root folder also contains older one-off SQL, debug scripts and planning
@@ -108,6 +121,7 @@ Open <http://localhost:3000>. Other scripts: `npm run build`, `npm run start`, `
 | `SENDGRID_API_KEY` | If SendGrid | SendGrid API key |
 | `ADMIN_EMAIL` | No | Receives new seller sign-up notices (defaults to `EMAIL_FROM`) |
 | `NEXT_PUBLIC_SITE_URL` | No | Site address used in some email links |
+| `CRON_SECRET` | No | If set, only Vercel's scheduler can run the daily plan check |
 
 In Vercel, set these under **Settings → Environment Variables**, for both
 Production and Preview. Mark the service-role key as **Secret**.
@@ -125,8 +139,11 @@ The schema started from `supabase/setup.sql`. Later changes are in
 | `20261221000000_lock_down_orders_and_subscriptions.sql` | Removes open insert policies on orders and order items, stops sellers editing their own subscription, turns RLS on for seller verification tokens, and limits order and stock functions to the server |
 | `20261221020000_push_notifications.sql` | Adds `push_subscriptions` (seller devices) and `push_config` (VAPID keys) |
 | `20261221030000_order_push_subscriptions.sql` | Adds `order_push_subscriptions` (shopper devices, one per order) |
+| `20261222000000_order_archive_and_stock.sql` | Adds `orders.archived_at` and `orders.stock_state` (taken / returned / untracked), and the server-only functions `change_order_status` and `delete_archived_order` that return or re-take stock |
+| `20261222010000_fix_order_stock_variant_id.sql` | Fixes the stock functions for `order_items.variant_id` being text on production |
+| `20261222020000_plan_expiry.sql` | Adds reminder tracking to `subscriptions` and `activate_plan(email, plan, months)` |
 
-All three are applied to the production database. To run one, paste it into
+All six are applied to the production database. To run one, paste it into
 Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
 
 To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
@@ -150,6 +167,15 @@ These were put in place after a security review. Keep them when changing the cod
 - **Shopper notifications** can only be turned on for open orders from the last
   48 hours, at most 5 devices per order. Only the store owner can trigger them,
   and the status is read from the database.
+- **Order changes go through `/api/orders/manage`**, which checks that the
+  logged-in seller owns each order and acts only on the requested ids. Stock
+  is returned and re-taken inside the database (`change_order_status`), with the
+  order row locked, so a double tap can't return stock twice.
+- **Server-only database functions:** `change_order_status`,
+  `delete_archived_order`, `return_order_stock`, `take_order_stock` and
+  `activate_plan`. The public (anon) and logged-in roles can't run them.
+- **Shoppers are never blocked** by a seller's plan. Limits only stop sellers
+  adding more in the dashboard.
 
 ## Push notifications
 
@@ -216,6 +242,27 @@ Each message is sent once. Running the job again sends nothing new. If
   update a home-screen icon or name after it's added; users must remove the app
   and add it again to see a new icon.
 
+## Speed and caching
+
+- **Region:** functions run in Tokyo (`"regions": ["hnd1"]` in `vercel.json`),
+  next to the Supabase database. Check `x-vercel-id` in responses: it should
+  contain `hnd1`.
+- **Cached store pages:** store, category and product pages use
+  `revalidate = 60` with an empty `generateStaticParams()`. Each page is built
+  on its first visit, then served from cache and rebuilt in the background.
+- **Refreshing after changes:** seller edits, new orders and order changes call
+  `refreshStorePages(slug)` in `lib/refresh-store.ts`. Don't use
+  `revalidatePath('/<slug>', 'layout')`: store pages have no layout, so it
+  refreshes nothing (tested).
+- **Middleware** runs only on seller and account pages, so storefront pages
+  don't wait for a login check.
+- **No forced reloads:** never call `window.location.reload()` on focus. Use the
+  `QuietRefresh` component (`router.refresh()` after 5+ minutes away).
+- **Don't export client components wrapped in `memo()`** across the
+  server/client boundary (e.g. `export const Checkout = memo(...)`).
+  `router.refresh()` rebuilds them and wipes typed input. Export a plain
+  component that renders the memo'd one, as `Checkout` and `DashboardClient` do.
+
 ## Deploying
 
 Vercel deploys automatically:
@@ -238,6 +285,9 @@ if the new code depends on it, and check `security_check.sql` afterwards.
   check a shared secret from the Supabase database webhook.
 - Active promo codes are readable from the browser, so a shopper could list a
   store's codes. Validation already happens on the server.
-- Store pages make many database requests one after another and aren't cached.
-  Moving Vercel's function region next to the Supabase database (Tokyo) and
-  batching the queries would speed them up.
+- The Orders tab loads every order with its items at once. That's fine at
+  today's volume; it should page through orders on the server as stores grow.
+- Plan activation is a SQL command (`activate_plan`). An admin page with payment
+  references and one-tap activation would make upgrades easier.
+- Most stores have no orders yet. A "get your first order" checklist in the
+  dashboard would help sellers get started.
