@@ -26,7 +26,21 @@ type ProductRow = {
   currency: string | null;
   created_at: string;
   product_images: { url: string; sort_order: number }[] | null;
+  product_variants: { price_cents: number | null; is_active: boolean | null }[] | null;
 };
+
+/**
+ * Price to show: products priced through options (base price 0) show their
+ * cheapest active option, as "From …" when options differ.
+ */
+function displayPrice(p: ProductRow) {
+  const prices = (p.product_variants ?? [])
+    .filter((v) => v.is_active !== false && typeof v.price_cents === "number")
+    .map((v) => v.price_cents as number);
+  if (!prices.length) return { priceCents: p.price_cents ?? 0, from: false };
+  const min = Math.min(...prices);
+  return { priceCents: min, from: Math.max(...prices) !== min };
+}
 
 /**
  * Public list of stores that can take orders: active, listed by their owner,
@@ -44,7 +58,7 @@ async function getStores(): Promise<DiscoverStore[]> {
 
   const { data: products } = await db
     .from("products")
-    .select("store_id, name, slug, price_cents, currency, created_at, product_images(url, sort_order)")
+    .select("store_id, name, slug, price_cents, currency, created_at, product_images(url, sort_order), product_variants(price_cents, is_active)")
     .eq("is_active", true)
     .in("store_id", ready.map((s) => s.id))
     .order("sort_order");
@@ -72,7 +86,7 @@ async function getStores(): Promise<DiscoverStore[]> {
           name: p.name,
           slug: p.slug,
           imageUrl: url as string,
-          priceCents: p.price_cents ?? 0,
+          ...displayPrice(p),
           currency: p.currency || "BND",
         })),
       };

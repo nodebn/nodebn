@@ -13,7 +13,7 @@ export type DiscoverStore = {
   logoUrl: string | null;
   category: string | null;
   productCount: number;
-  products: { name: string; slug: string; imageUrl: string; priceCents: number; currency: string }[];
+  products: { name: string; slug: string; imageUrl: string; priceCents: number; from: boolean; currency: string }[];
 };
 
 export function DiscoverList({ stores }: { stores: DiscoverStore[] }) {
@@ -89,7 +89,7 @@ export function DiscoverList({ stores }: { stores: DiscoverStore[] }) {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={p.imageUrl} alt={p.name} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
                       <p className="mt-1 truncate text-xs">{p.name}</p>
-                      <p className="text-xs font-semibold">{formatMoney(p.priceCents, p.currency)}</p>
+                      <p className="text-xs font-semibold">{p.from ? "From " : ""}{formatMoney(p.priceCents, p.currency)}</p>
                     </div>
                   ))}
                 </div>
