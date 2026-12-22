@@ -5,273 +5,247 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Check, Copy, CreditCard, Zap } from "lucide-react";
-import { PLANS, PLAN_ORDER, planFeatures } from "@/lib/plans";
+import { Check, Copy, CreditCard, MessageCircle } from "lucide-react";
+import { PLANS, PLAN_ORDER, TRIAL_DAYS, getPlan, paymentReference, planFeatures, type PlanId } from "@/lib/plans";
 
 const BANK_DETAILS = {
   bank: "BIBD",
   accountNumber: "00015010066867",
   accountHolder: "Cherry Digital Enterprise",
 };
+const SUPPORT_WHATSAPP = "6738824395";
 
-// Generated from lib/plans.ts so prices and features always match what each plan does.
-const plans = PLAN_ORDER.map((id) => {
-  const p = PLANS[id];
-  return {
-    name: p.name,
-    price: `BND ${p.priceBnd}`,
-    period: "/month",
-    description: p.description,
-    features: planFeatures(id),
-    limitations: [] as string[],
-    cta: "Upgrade Now",
-    popular: !!p.popular,
-  };
-});
+type Billing = "month" | "year";
 
 type UpgradeManagerProps = {
-  subscription: { plan: string; status: string };
+  subscription: { plan: string; status: string; is_trial?: boolean };
+  storeSlug?: string;
+  /** Public pricing page for visitors who aren't signed in. */
+  signedOut?: boolean;
 };
 
-const UpgradeManager = memo(function UpgradeManager({ subscription }: UpgradeManagerProps) {
-  const currentPlan = subscription?.plan?.toLowerCase() || 'free';
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="h-7 px-2 text-xs"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          window.prompt(`Copy the ${label}:`, text);
+        }
+      }}
+    >
+      {copied ? <Check className="mr-1 h-3 w-3" /> : <Copy className="mr-1 h-3 w-3" />}
+      {copied ? "Copied" : "Copy"}
+    </Button>
+  );
+}
 
-  const handleUpgrade = (planName: string) => {
-    const plan = plans.find(p => p.name === planName);
-    if (!plan || plan.name === "Free") return;
+const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, signedOut = false }: UpgradeManagerProps) {
+  const current = getPlan(subscription?.plan).id;
+  const onTrial = Boolean(subscription?.is_trial) && current !== "free";
+  const [billing, setBilling] = useState<Billing>("month");
+  const [selected, setSelected] = useState<PlanId | null>(null);
+  const reference = paymentReference(storeSlug);
 
-    setSelectedPlan(planName);
-    setPaymentDialogOpen(true);
-  };
-
-
-
-  const handleCheckStatus = () => {
-    // Dispatch event to refresh subscription in dashboard
-    window.dispatchEvent(new CustomEvent('subscription-updated'));
-    // Show feedback
-    alert('Subscription status checked. If your payment was processed, the plan will update shortly.');
-  };
-
-  const handleCopyPaymentDetails = async () => {
-    try {
-      await navigator.clipboard.writeText(BANK_DETAILS.accountNumber);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      // Fallback for mobile browsers
-      alert(`Account Number: ${BANK_DETAILS.accountNumber}\n\nPlease copy manually.`);
-    }
-  };
-
-  const selectedPlanData = plans.find(p => p.name === selectedPlan);
+  const price = (id: PlanId, b: Billing) => (b === "month" ? PLANS[id].priceBnd : PLANS[id].priceYearBnd);
+  const chosen = selected ? PLANS[selected] : null;
+  const amount = selected ? price(selected, billing) : 0;
+  const whatsappText = chosen
+    ? `Hi NodeBN, I've paid BND ${amount} for the ${chosen.name} plan (${billing === "month" ? "1 month" : "1 year"}). ` +
+      `Payment reference: ${reference}. My receipt is attached.`
+    : "";
 
   return (
     <>
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              Upgrade Your Plan
-              {subscription && (
-                <Badge variant={subscription.status === 'active' ? 'default' : 'secondary'}>
-                  Current: {subscription.plan || 'Free'}
-                </Badge>
-              )}
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              {signedOut ? "NodeBN plans" : "Upgrade your plan"}
+              {!signedOut && <Badge variant={subscription?.status === "active" ? "default" : "secondary"}>
+                Current: {getPlan(current).name}
+                {onTrial ? " trial" : ""}
+              </Badge>}
             </CardTitle>
             <CardDescription>
-              Unlock more features and grow your business with premium plans
+              {onTrial
+                ? "You're trying Pro for free. Upgrade any time to keep it after your trial."
+                : `New sellers get Pro free for ${TRIAL_DAYS} days. Paid plans renew by bank transfer.`}
             </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {plans.map((plan) => (
-                <Card
-                  key={plan.name}
-                  className={`relative border-2 transition-all duration-200 ${
-                    plan.popular
-                      ? "border-blue-500 shadow-lg scale-105 bg-blue-50/50 dark:bg-blue-950/50"
-                      : plan.name.toLowerCase() === currentPlan
-                      ? "border-green-500 bg-green-50/50 dark:bg-green-950/50"
-                      : "border-gray-200 bg-white dark:bg-gray-800 hover:shadow-md"
+            <div className="mt-3 inline-flex w-fit rounded-lg border p-1">
+              {(["month", "year"] as Billing[]).map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBilling(b)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    billing === b ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {plan.popular && (
-                    <Badge className="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-blue-500">
-                      Most Popular
-                    </Badge>
-                  )}
-                  {plan.name.toLowerCase() === currentPlan && (
-                    <Badge className="absolute -top-3 right-4 bg-green-500">
-                      Current Plan
-                    </Badge>
-                  )}
-
-                  <CardHeader className="pb-4">
-                    <div className="text-center">
-                      <CardTitle className="text-xl">{plan.name}</CardTitle>
-                      <CardDescription>{plan.description}</CardDescription>
-                      <div className="mt-3">
-                        <span className="text-3xl font-bold">{plan.price}</span>
-                        <span className="text-gray-600">{plan.period}</span>
-                      </div>
-                    </div>
-                  </CardHeader>
-
-                  <CardContent className="space-y-4">
-                    <ul className="space-y-2">
-                      {plan.features.map((feature, index) => (
-                        <li key={index} className="flex items-center text-sm">
-                          <Check className="w-4 h-4 text-green-500 mr-2 flex-shrink-0" />
-                          {feature}
-                        </li>
-                      ))}
-                    </ul>
-                  </CardContent>
-
-                  <CardFooter>
-                    <Button
-                      className={`w-full ${
-                        plan.popular
-                          ? "bg-blue-600 hover:bg-blue-700"
-                          : plan.name.toLowerCase() === currentPlan
-                          ? "bg-green-600 hover:bg-green-700"
-                          : plan.name === "Free"
-                          ? "bg-gray-600 hover:bg-gray-700"
-                          : ""
-                      }`}
-                      onClick={() => handleUpgrade(plan.name)}
-                      disabled={plan.name === "Free" || plan.name.toLowerCase() === currentPlan}
-                    >
-                      {plan.name.toLowerCase() === currentPlan ? "Current Plan" : plan.cta}
-                    </Button>
-                  </CardFooter>
-                </Card>
+                  {b === "month" ? "Monthly" : "Yearly · 2 months free"}
+                </button>
               ))}
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950 dark:to-purple-950 border-blue-200 dark:border-blue-800">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-blue-900 dark:text-blue-100">
-              <CreditCard className="w-5 h-5" />
-              Payment Instructions
-            </CardTitle>
-            <CardDescription className="text-blue-700 dark:text-blue-300">
-              All upgrades are processed via bank transfer. Copy the details below after selecting a plan.
-            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-blue-200 dark:border-blue-700">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Bank</p>
-                  <p className="text-gray-700 dark:text-gray-300">{BANK_DETAILS.bank}</p>
-                </div>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Account Number</p>
-                  <p className="font-mono text-gray-700 dark:text-gray-300">{BANK_DETAILS.accountNumber}</p>
-                </div>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-white">Account Holder</p>
-                  <p className="text-gray-700 dark:text-gray-300">{BANK_DETAILS.accountHolder}</p>
-                </div>
-              </div>
+          <CardContent>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {PLAN_ORDER.map((id) => {
+                const p = PLANS[id];
+                const isCurrent = !signedOut && id === current && !onTrial;
+                const amountFor = price(id, billing);
+                return (
+                  <Card
+                    key={id}
+                    className={`relative border-2 ${
+                      isCurrent
+                        ? "border-green-500 bg-green-50/50 dark:bg-green-950/40"
+                        : p.popular
+                        ? "border-blue-500 shadow-lg bg-blue-50/50 dark:bg-blue-950/40"
+                        : "border-gray-200 dark:border-gray-700"
+                    }`}
+                  >
+                    {p.popular && !isCurrent && (
+                      <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-500">Most popular</Badge>
+                    )}
+                    {isCurrent && <Badge className="absolute -top-3 right-4 bg-green-500">Current plan</Badge>}
+                    {id === current && onTrial && (
+                      <Badge className="absolute -top-3 right-4 bg-amber-500">On trial</Badge>
+                    )}
+                    <CardHeader className="pb-4 text-center">
+                      <CardTitle className="text-xl">{p.name}</CardTitle>
+                      <CardDescription>{p.description}</CardDescription>
+                      <div className="mt-3">
+                        <span className="text-3xl font-bold">BND {amountFor}</span>
+                        <span className="text-muted-foreground">{id === "free" ? "" : billing === "month" ? "/month" : "/year"}</span>
+                      </div>
+                      {id !== "free" && billing === "year" && (
+                        <p className="text-xs text-green-700 dark:text-green-400">
+                          Save BND {p.priceBnd * 12 - p.priceYearBnd} a year
+                        </p>
+                      )}
+                    </CardHeader>
+                    <CardContent>
+                      <ul className="space-y-2">
+                        {planFeatures(id).map((f) => (
+                          <li key={f} className="flex items-start text-sm">
+                            <Check className="mr-2 mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+                            {f}
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                    <CardFooter>
+                      {signedOut ? (
+                        <Button className="w-full" variant={id === "free" ? "secondary" : "default"} asChild>
+                          <a href="/seller-register">
+                            {id === "free" ? "Start free" : id === "pro" ? `Try Pro free for ${TRIAL_DAYS} days` : `Get ${p.name}`}
+                          </a>
+                        </Button>
+                      ) : (
+                      <Button
+                        className="w-full"
+                        variant={id === "free" || isCurrent ? "secondary" : "default"}
+                        disabled={id === "free" || isCurrent}
+                        onClick={() => setSelected(id)}
+                      >
+                        {isCurrent
+                          ? "Current plan"
+                          : id === "free"
+                          ? "Free forever"
+                          : id === current
+                          ? `Keep ${p.name}`
+                          : current !== "free" && !onTrial
+                          ? `Switch to ${p.name}`
+                          : `Get ${p.name}`}
+                      </Button>
+                      )}
+                    </CardFooter>
+                  </Card>
+                );
+              })}
             </div>
-            <div className="text-sm text-blue-800 dark:text-blue-200 space-y-2">
-              <p><strong>Send receipts to WhatsApp:</strong> <span className="font-mono bg-blue-100 dark:bg-blue-900 px-2 py-1 rounded">+6738824395</span></p>
-              <p><strong>Include:</strong> Payment receipt screenshot, your email, and desired plan</p>
-              <p><strong>Activation:</strong> Plan activated within 24 hours</p>
-            </div>
+            {!signedOut && current !== "free" && !onTrial && (
+              <p className="mt-4 text-center text-sm text-muted-foreground">
+                To renew {getPlan(current).name}, pay again using the same steps. The time is added to your current end date.
+              </p>
+            )}
           </CardContent>
         </Card>
 
+        {!signedOut && (
         <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-sm text-gray-600">
-              <p>Questions about plans? Contact us via WhatsApp: <strong>+6738824395</strong></p>
-              <p className="mt-2">Need a custom enterprise solution? Let&apos;s discuss your specific needs.</p>
-            </div>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CreditCard className="h-5 w-5" /> How to pay
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Choose a plan above to see the amount.</li>
+              <li>
+                Transfer to <strong>{BANK_DETAILS.bank} {BANK_DETAILS.accountNumber}</strong> ({BANK_DETAILS.accountHolder}),
+                with the reference <strong className="font-mono">{reference}</strong>.
+              </li>
+              <li>Send the receipt on WhatsApp to +{SUPPORT_WHATSAPP}. Your plan is usually activated within 24 hours.</li>
+            </ol>
           </CardContent>
         </Card>
+        )}
       </div>
 
-      <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
-        <DialogContent className="max-w-md bg-gradient-to-br from-white via-gray-50 to-blue-50 dark:from-gray-900 dark:via-gray-800 dark:to-blue-900 border-2 border-blue-200 dark:border-blue-800 shadow-2xl">
-          <DialogHeader className="text-center space-y-3">
-            <div className="mx-auto w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-lg">
-              <Zap className="w-6 h-6 text-white" />
-            </div>
-            <DialogTitle className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-              Upgrade to {selectedPlan || 'Plan'}
+      <Dialog open={!!chosen} onOpenChange={(open) => !open && setSelected(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {chosen?.name} · {billing === "month" ? "1 month" : "1 year"}
             </DialogTitle>
-            <DialogDescription className="text-sm text-gray-600 dark:text-gray-300">
-              {selectedPlanData?.price}{selectedPlanData?.period}
-            </DialogDescription>
+            <DialogDescription>Pay by bank transfer, then send us the receipt.</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-2">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
-              <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-3 flex items-center">
-                <CreditCard className="w-4 h-4 mr-2 text-blue-600" />
-                Payment Details
-              </h4>
-              <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300">
-                <p><span className="font-medium">Bank:</span> {BANK_DETAILS.bank}</p>
-                <p><span className="font-medium">Account:</span> {BANK_DETAILS.accountNumber}</p>
-                <p><span className="font-medium">Holder:</span> {BANK_DETAILS.accountHolder}</p>
-              </div>
-              <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-600">
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  Send receipt to WhatsApp: <span className="font-mono bg-gray-100 dark:bg-gray-600 px-1 rounded">+6738824395</span>
-                </p>
-              </div>
+          <div className="space-y-3 text-sm">
+            <div className="rounded-lg border p-3">
+              <Row label="Amount" value={`BND ${amount}`} />
+              <Row label="Bank" value={BANK_DETAILS.bank} />
+              <Row label="Account" value={BANK_DETAILS.accountNumber} copy="account number" />
+              <Row label="Name" value={BANK_DETAILS.accountHolder} />
+              <Row label="Reference" value={reference} copy="reference" mono />
             </div>
-          </div>
-
-          <div className="flex gap-2 pt-2">
-            <Button
-              onClick={handleCopyPaymentDetails}
-              className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white shadow-lg hover:shadow-xl transition-all duration-200"
-              size="sm"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3 h-3 mr-1" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3 h-3 mr-1" />
-                  Copy Details
-                </>
-              )}
+            <p className="text-xs text-muted-foreground">
+              Put the reference in the transfer&apos;s description so we can match your payment to your store.
+            </p>
+            <Button className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]" asChild>
+              <a href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="mr-2 h-4 w-4" /> Send receipt on WhatsApp
+              </a>
             </Button>
-            <Button
-              onClick={handleCheckStatus}
-              variant="outline"
-              className="px-3 border-green-300 text-green-700 hover:bg-green-50 dark:border-green-600 dark:text-green-400 dark:hover:bg-green-950"
-              size="sm"
-            >
-              Check Status
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPaymentDialogOpen(false)}
-              className="px-4 border-gray-300 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-800"
-              size="sm"
-            >
-              Close
-            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              We&apos;ll activate your plan, usually within 24 hours, and you&apos;ll get a notification.
+            </p>
           </div>
         </DialogContent>
       </Dialog>
     </>
   );
 });
+
+function Row({ label, value, copy, mono }: { label: string; value: string; copy?: string; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-2 py-1">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="flex items-center gap-2">
+        <span className={`font-medium ${mono ? "font-mono" : ""}`}>{value}</span>
+        {copy ? <CopyButton text={value} label={copy} /> : null}
+      </span>
+    </div>
+  );
+}
 
 export { UpgradeManager };

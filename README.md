@@ -25,7 +25,8 @@ Live site: <https://nodebn.vercel.app>
   - **Cancel** returns the items to stock (un-cancelling takes them again)
   - **Archive** hides orders without changing them; **Delete permanently** only works on archived orders and returns any stock still held
 - **New order alerts** on their phone, with the amount, customer, items, payment and service
-- Plans Free / Starter / Professional / Enterprise (BND 0 / 15 / 45 / 139 a month). Paid plans have higher limits and no "Powered by NodeBN" branding. Plans can have an end date, with reminders before it (see "Plans and expiry")
+- Plans Free / Pro / Business (BND 0 / 15 / 45 a month, or 150 / 450 a year), with a 14-day Pro trial for new sellers (see "Plans")
+- **Sales tab** (Pro and Business): sales, average order, awaiting payment, best sellers, CSV export
 
 **Payment methods:** bank transfer (BIBD, BIBD VCard, Baiduri, TAIB, Standard
 Chartered) and cash on delivery. Online card and e-wallet payments (Pocket,
@@ -46,11 +47,14 @@ Visa/Mastercard) have been removed.
 app/
   [slug]/                      Storefront: store, category and product pages
   dashboard/                   Seller dashboard
+  admin/                       Admin seller list and plan activation (ADMIN_EMAILS only)
+  upgrade/                     Public plans page
   api/
     checkout/                  Places orders; prices are calculated here, on the server
     orders/manage/             Seller order actions: status, archive, restore, delete
     orders/[id]/notify/        Sends the shopper a notification about an order's status
     cron/plans/                Daily plan check: reminders and expiry (Vercel Cron)
+    admin/plans/               Admin: activate or remove a seller's plan
     revalidate/                Refreshes a store's cached pages (store owner only)
     push/                      Turn alerts on/off, test alert, public key, shopper subscribe
     manifest/[slug]/           Web app manifest for each store
@@ -122,6 +126,7 @@ Open <http://localhost:3000>. Other scripts: `npm run build`, `npm run start`, `
 | `ADMIN_EMAIL` | No | Receives new seller sign-up notices (defaults to `EMAIL_FROM`) |
 | `NEXT_PUBLIC_SITE_URL` | No | Site address used in some email links |
 | `CRON_SECRET` | No | If set, only Vercel's scheduler can run the daily plan check |
+| `ADMIN_EMAILS` | For `/admin` | Comma-separated emails that can open the admin page |
 
 In Vercel, set these under **Settings → Environment Variables**, for both
 Production and Preview. Mark the service-role key as **Secret**.
@@ -142,8 +147,9 @@ The schema started from `supabase/setup.sql`. Later changes are in
 | `20261222000000_order_archive_and_stock.sql` | Adds `orders.archived_at` and `orders.stock_state` (taken / returned / untracked), and the server-only functions `change_order_status` and `delete_archived_order` that return or re-take stock |
 | `20261222010000_fix_order_stock_variant_id.sql` | Fixes the stock functions for `order_items.variant_id` being text on production |
 | `20261222020000_plan_expiry.sql` | Adds reminder tracking to `subscriptions` and `activate_plan(email, plan, months)` |
+| `20261223000000_free_pro_business.sql` | Plans become free / pro / business, allows status `expired`, adds `is_trial` and `free_alerts`, a 14-day Pro trial for new sign-ups, and `admin_seller_list()` |
 
-All six are applied to the production database. To run one, paste it into
+All seven are applied to the production database. To run one, paste it into
 Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
 
 To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
@@ -172,8 +178,10 @@ These were put in place after a security review. Keep them when changing the cod
   is returned and re-taken inside the database (`change_order_status`), with the
   order row locked, so a double tap can't return stock twice.
 - **Server-only database functions:** `change_order_status`,
-  `delete_archived_order`, `return_order_stock`, `take_order_stock` and
-  `activate_plan`. The public (anon) and logged-in roles can't run them.
+  `delete_archived_order`, `return_order_stock`, `take_order_stock`,
+  `activate_plan` and `admin_seller_list`.
+- **Admin access** is checked on the server for every admin request
+  (`lib/admin.ts`, `ADMIN_EMAILS`), never only in the browser. The public (anon) and logged-in roles can't run them.
 - **Shoppers are never blocked** by a seller's plan. Limits only stop sellers
   adding more in the dashboard.
 
@@ -198,34 +206,62 @@ These were put in place after a security review. Keep them when changing the cod
 
   Run the printed SQL in the Supabase SQL Editor. Don't commit or share the private key.
 
-## Plans and expiry
+## Plans
 
 Plan prices, limits and features live in `lib/plans.ts`. The upgrade pages,
-dashboard checks and storefront all read from it.
+dashboard checks, storefront and admin page all read from it.
+
+| | Free | Pro | Business |
+|---|---|---|---|
+| Price | BND 0 | BND 15/month or 150/year | BND 45/month or 450/year |
+| Products / categories / services / promo codes | 25 / 5 / 2 / 1 | 200 / 30 / 10 / 10 | Unlimited |
+| Payment methods | 1 | All | All |
+| New-order phone alerts | – | ✅ | ✅ |
+| Sales tab | – | ✅ | ✅ |
+| "Powered by NodeBN" | Shown | Hidden | Hidden |
+| Support | WhatsApp | WhatsApp | Priority |
+
+- **Trial:** new sign-ups get Pro for 14 days (`is_trial`, set by the
+  `handle_new_user` trigger). It ends by itself through the daily check.
+- **Alerts kept:** sellers who turned on order alerts before they became a paid
+  feature keep them on Free (`subscriptions.free_alerts`).
+- **Old plan names** (`starter`, `professional`, `enterprise`) map to Pro and
+  Business in code and in `activate_plan`.
+- **Payment reference:** each seller pays with `NODEBN-<STORE-SLUG>` in the
+  transfer description (shown in their Upgrade tab, and searchable in the admin page).
 
 A paid plan counts while its subscription is `active` and its `end_date` is
 empty (no expiry) or in the future. Otherwise the store is treated as
 **Free**: NodeBN branding comes back and Free limits apply, but the store
 keeps taking orders.
 
-**Activate or renew a plan** (after confirming the seller's bank transfer):
-run this in the Supabase **SQL Editor**.
+### Activating plans: the admin page
+
+`/admin` lists every seller with their plan, end date, trial, products and
+recent orders. Search by store, email or payment reference, then tap
+**Change plan** to activate Pro or Business for 1, 3, 6 or 12 months, or move a
+seller to Free. The seller gets a notification, and the store's pages refresh.
+
+Only emails listed in the **`ADMIN_EMAILS`** environment variable
+(comma-separated, set in Vercel) can open it. Everyone else gets a 404.
+
+The same can be done in the Supabase **SQL Editor**:
 
 ```sql
-select * from activate_plan('seller@example.com', 'starter', 1);       -- 1 month
-select * from activate_plan('seller@example.com', 'professional', 12); -- 1 year
-select * from activate_plan('seller@example.com', 'free', 0);          -- back to Free
+select * from activate_plan('seller@example.com', 'pro', 1);        -- 1 month
+select * from activate_plan('seller@example.com', 'business', 12);  -- 1 year
+select * from activate_plan('seller@example.com', 'free', 0);       -- back to Free
 ```
 
-Renewing the same plan before it ends adds the months to the current end date,
-and it resets the reminders.
+Renewing the same running plan adds the months to its current end date, and it
+resets the reminders. Activating a paid plan ends a trial and starts today.
 
 **Daily check:** `/api/cron/plans` runs every day at 00:15 UTC (08:15 in
 Brunei), set up in `vercel.json`. It sends each seller a dashboard
 notification, a phone alert and an email:
 - 7 days before the end date
 - 1 day before
-- when the plan ends (the subscription becomes `expired`, and the store's pages are refreshed)
+- when the plan or trial ends (the subscription becomes `expired`, and the store's pages are refreshed)
 
 Each message is sent once. Running the job again sends nothing new. If
 `CRON_SECRET` is set in Vercel, only Vercel's scheduler can run the job.
@@ -287,7 +323,5 @@ if the new code depends on it, and check `security_check.sql` afterwards.
   store's codes. Validation already happens on the server.
 - The Orders tab loads every order with its items at once. That's fine at
   today's volume; it should page through orders on the server as stores grow.
-- Plan activation is a SQL command (`activate_plan`). An admin page with payment
-  references and one-tap activation would make upgrades easier.
 - Most stores have no orders yet. A "get your first order" checklist in the
   dashboard would help sellers get started.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
+import { PLANS, PLAN_ORDER } from '@/lib/plans';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -28,17 +29,13 @@ export async function POST(request: NextRequest) {
         const { data: user } = await supabase.auth.admin.getUserById(userId);
 
         if (user?.user?.email) {
-          const planNames = {
-            starter: 'Starter',
-            professional: 'Professional',
-            enterprise: 'Enterprise'
-          };
+          const planNames: Record<string, string> = Object.fromEntries(
+            PLAN_ORDER.map((id) => [id, PLANS[id].name]),
+          );
 
-          const planLimits = {
-            starter: { stores: 1, products: 20 },
-            professional: { stores: 3, products: 100 },
-            enterprise: { stores: 10, products: 'unlimited' }
-          };
+          const planLimits: Record<string, { stores: number; products: number | string }> = Object.fromEntries(
+            PLAN_ORDER.map((id) => [id, { stores: 1, products: PLANS[id].limits.products === Infinity ? 'unlimited' : PLANS[id].limits.products }]),
+          );
 
           if (resend) {
             await resend.emails.send({

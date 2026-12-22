@@ -30,34 +30,37 @@ type Sub = {
   reminder_7d_sent_at: string | null;
   reminder_1d_sent_at: string | null;
   ended_notice_sent_at: string | null;
+  is_trial: boolean | null;
 };
 
 type Kind = "7d" | "1d" | "ended";
 
-function message(kind: Kind, planName: string, endDate: string) {
+function message(kind: Kind, planName: string, endDate: string, trial: boolean) {
   const date = formatPlanDate(endDate);
+  const what = trial ? `${planName} trial` : `${planName} plan`;
+  const act = trial ? "Upgrade" : "Renew";
   if (kind === "7d") {
     const days = Math.max(2, Math.ceil((new Date(endDate).getTime() - Date.now()) / DAY));
     return {
-      title: `Your ${planName} plan ends in ${days} days`,
-      body: `It ends on ${date}. Renew to keep your higher limits and no NodeBN branding.`,
+      title: `Your ${what} ends in ${days} days`,
+      body: `It ends on ${date}. ${act} to keep order alerts on your phone, your sales summary and no NodeBN branding.`,
     };
   }
   if (kind === "1d") {
     return {
-      title: `Your ${planName} plan ends tomorrow`,
-      body: `It ends on ${date}. Renew today to keep your ${planName} features.`,
+      title: `Your ${what} ends tomorrow`,
+      body: `It ends on ${date}. ${act} today to keep your ${planName} features.`,
     };
   }
   return {
-    title: `Your ${planName} plan has ended`,
-    body: `Your store is on the Free plan now and still takes orders. Renew any time to get your ${planName} features back.`,
+    title: `Your ${what} has ended`,
+    body: `Your store is on the Free plan now and still takes orders. ${act} any time to get your ${planName} features back.`,
   };
 }
 
-async function tellSeller(userId: string, kind: Kind, planName: string, endDate: string) {
+async function tellSeller(userId: string, kind: Kind, planName: string, endDate: string, trial = false) {
   const admin = getServerSupabase();
-  const { title, body } = message(kind, planName, endDate);
+  const { title, body } = message(kind, planName, endDate, trial);
   const url = "/dashboard?tab=upgrade";
 
   // Dashboard bell, phone notification and email. Each is best effort.
@@ -81,7 +84,7 @@ async function tellSeller(userId: string, kind: Kind, planName: string, endDate:
           to: email,
           subject: title,
           html: `<p>${body}</p><p><a href="${APP_URL}${url}">Open your NodeBN dashboard</a></p>
-                 <p style="color:#666;font-size:13px">To renew, transfer the plan price and send the receipt on WhatsApp, as shown in the Upgrade tab.</p>`,
+                 <p style="color:#666;font-size:13px">To pay, open the Upgrade tab: it shows the amount, your payment reference and a button to send the receipt on WhatsApp.</p>`,
         });
       }
     } catch (e) {
@@ -102,7 +105,7 @@ export async function GET(request: NextRequest) {
 
   const { data: subs, error } = await admin
     .from("subscriptions")
-    .select("id, user_id, plan, status, end_date, reminder_7d_sent_at, reminder_1d_sent_at, ended_notice_sent_at")
+    .select("id, user_id, plan, status, end_date, reminder_7d_sent_at, reminder_1d_sent_at, ended_notice_sent_at, is_trial")
     .eq("status", "active")
     .neq("plan", "free")
     .not("end_date", "is", null)
@@ -128,7 +131,7 @@ export async function GET(request: NextRequest) {
         .eq("status", "active")
         .select("id");
       if (ended?.length && !s.ended_notice_sent_at) {
-        await tellSeller(s.user_id, "ended", planName, endDate);
+        await tellSeller(s.user_id, "ended", planName, endDate, Boolean(s.is_trial));
         await admin.from("subscriptions").update({ ended_notice_sent_at: nowIso }).eq("id", s.id);
         done.ended++;
       }
@@ -136,12 +139,12 @@ export async function GET(request: NextRequest) {
       const { data: store } = await admin.from("stores").select("slug").eq("owner_id", s.user_id).maybeSingle();
       if (store?.slug) refreshStorePages(store.slug);
     } else if (msLeft <= DAY && !s.reminder_1d_sent_at) {
-      await tellSeller(s.user_id, "1d", planName, endDate);
+      await tellSeller(s.user_id, "1d", planName, endDate, Boolean(s.is_trial));
       // A 1-day reminder also covers the 7-day one if it was missed.
       await admin.from("subscriptions").update({ reminder_1d_sent_at: nowIso, reminder_7d_sent_at: s.reminder_7d_sent_at ?? nowIso }).eq("id", s.id);
       done.reminded1d++;
     } else if (msLeft > DAY && !s.reminder_7d_sent_at) {
-      await tellSeller(s.user_id, "7d", planName, endDate);
+      await tellSeller(s.user_id, "7d", planName, endDate, Boolean(s.is_trial));
       await admin.from("subscriptions").update({ reminder_7d_sent_at: nowIso }).eq("id", s.id);
       done.reminded7d++;
     }

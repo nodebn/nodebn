@@ -28,7 +28,7 @@ function isStandalone() {
  * Lets a seller turn on phone notifications for new orders on this device.
  * Alerts go only to the store owner's own devices.
  */
-export function OrderAlertsCard() {
+export function OrderAlertsCard({ allowed = true }: { allowed?: boolean }) {
   const [state, setState] = useState<State>("loading");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -72,7 +72,10 @@ export function OrderAlertsCard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscription: sub.toJSON() }),
       });
-      if (!save.ok) throw new Error("Could not save this device. Please try again.");
+      if (!save.ok) {
+        const { error } = await save.json().catch(() => ({ error: null }));
+        throw new Error(error || "Could not save this device. Please try again.");
+      }
       setState("on");
       await sendTest();
     } catch (e) {
@@ -107,6 +110,26 @@ export function OrderAlertsCard() {
     const { sent } = await res.json().catch(() => ({ sent: 0 }));
     setMessage(sent > 0 ? `Test alert sent to ${sent} device${sent > 1 ? "s" : ""}.` : "Test alert could not be delivered.");
   };
+
+  if (!allowed) {
+    // Free plan: alerts are a Pro and Business feature.
+    return (
+      <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/40">
+        <div className="flex items-start gap-3">
+          <BellOff className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-semibold text-blue-900 dark:text-blue-100">📲 Get new-order alerts on your phone</p>
+            <p className="text-blue-800/80 dark:text-blue-200/80">
+              Know the moment a customer orders, even when this page is closed. Included in Pro and Business.
+            </p>
+            <Button size="sm" className="mt-3" asChild>
+              <a href="/dashboard?tab=upgrade">See plans</a>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (state === "loading" || state === "unsupported" || state === "error") return null;
 

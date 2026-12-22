@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServerSupabase } from "@/lib/supabase/public";
+import { getStorePlan } from "@/lib/store-plan";
+import { hasOrderAlerts } from "@/lib/plans";
 
 async function currentUserId() {
   const { data } = await createServerSupabaseClient().auth.getUser();
@@ -18,6 +20,12 @@ export async function POST(request: NextRequest) {
   const auth = body?.subscription?.keys?.auth;
   if (typeof endpoint !== "string" || !endpoint.startsWith("https://") || typeof p256dh !== "string" || typeof auth !== "string") {
     return NextResponse.json({ error: "Invalid subscription" }, { status: 400 });
+  }
+
+  // New-order alerts are a Pro and Business feature.
+  const plan = await getStorePlan(userId);
+  if (!hasOrderAlerts(plan.plan, plan.freeAlerts)) {
+    return NextResponse.json({ error: "Order alerts are included in Pro and Business. Upgrade to turn them on." }, { status: 402 });
   }
 
   // If this device was registered to another account before, it moves to this one.
