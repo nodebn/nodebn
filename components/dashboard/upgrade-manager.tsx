@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Check, Copy, CreditCard, Zap } from "lucide-react";
+import { PLANS, PLAN_ORDER, planFeatures } from "@/lib/plans";
 
 const BANK_DETAILS = {
   bank: "BIBD",
@@ -13,83 +14,20 @@ const BANK_DETAILS = {
   accountHolder: "Cherry Digital Enterprise",
 };
 
-const plans = [
-  {
-    name: "Free",
-    price: "BND 0",
+// Generated from lib/plans.ts so prices and features always match what each plan does.
+const plans = PLAN_ORDER.map((id) => {
+  const p = PLANS[id];
+  return {
+    name: p.name,
+    price: `BND ${p.priceBnd}`,
     period: "/month",
-    description: "Perfect for getting started",
-    features: [
-      "1 store",
-      "25 products",
-      "5 categories",
-      "Basic services",
-      "1 promo code",
-      "1 payment method",
-      "Platform branding",
-      "Email support",
-    ],
-    limitations: ["Limited products", "Platform branding"],
-    cta: "Current Plan",
-    popular: false,
-  },
-  {
-    name: "Starter",
-    price: "BND 15",
-    period: "/month",
-    description: "For small businesses",
-    features: [
-      "1 store",
-      "50 products",
-      "15 categories",
-      "Services",
-      "3 promo codes",
-      "2 payment methods",
-      "Custom logo",
-      "Email support",
-    ],
-    limitations: [],
+    description: p.description,
+    features: planFeatures(id),
+    limitations: [] as string[],
     cta: "Upgrade Now",
-    popular: false,
-  },
-  {
-    name: "Professional",
-    price: "BND 45",
-    period: "/month",
-    description: "Most popular choice",
-    features: [
-      "3 stores",
-      "100 products",
-      "30 categories",
-      "Advanced features",
-      "10 promo codes",
-      "5 payment methods",
-      "Priority support",
-      "Bulk operations",
-    ],
-    limitations: [],
-    cta: "Upgrade Now",
-    popular: true,
-  },
-  {
-    name: "Enterprise",
-    price: "BND 139",
-    period: "/month",
-    description: "For growing enterprises",
-    features: [
-      "10 stores",
-      "Unlimited products",
-      "All features",
-      "Unlimited promos & payments",
-      "Dedicated support",
-      "Custom integrations",
-      "Advanced analytics",
-    ],
-    limitations: [],
-    cta: "Upgrade Now",
-    popular: false,
-  },
-];
+    popular: !!p.popular,
+  };
+});
 
 type UpgradeManagerProps = {
   subscription: { plan: string; status: string };
@@ -185,17 +123,12 @@ const UpgradeManager = memo(function UpgradeManager({ subscription }: UpgradeMan
 
                   <CardContent className="space-y-4">
                     <ul className="space-y-2">
-                      {plan.features.slice(0, 6).map((feature, index) => (
+                      {plan.features.map((feature, index) => (
                         <li key={index} className="flex items-center text-sm">
                           <Check className="w-4 h-4 text-green-500 mr-2 flex-shrink-0" />
                           {feature}
                         </li>
                       ))}
-                      {plan.features.length > 6 && (
-                        <li className="text-sm text-gray-500">
-                          +{plan.features.length - 6} more features...
-                        </li>
-                      )}
                     </ul>
                   </CardContent>
 

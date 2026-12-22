@@ -1,5 +1,6 @@
 "use client";
 
+import { showsBranding } from "@/lib/plans";
 import { OrderPlacedDialog } from "@/components/storefront/order-placed-dialog";
 import { saveLastOrder } from "@/lib/last-order";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -73,6 +74,7 @@ export function formatWhatsAppOrderMessage(
   currency: string,
   paymentMethod?: string,
   paymentDetails?: { bank_name: string; account_number: string; account_holder: string },
+  showBranding = true,
 ): string {
   const lines: string[] = [
     "*NEW ORDER*",
@@ -108,7 +110,8 @@ export function formatWhatsAppOrderMessage(
     }
   }
 
-  lines.push("", `*Powered by NodeBN*`);
+  // Paid plans don't show NodeBN branding.
+  if (showBranding) lines.push("", `*Powered by NodeBN*`);
 
   return lines.filter(Boolean).join("\n");
 }
@@ -126,10 +129,11 @@ export function buildWhatsAppUrl(
   currency: string,
   paymentMethod?: string,
   paymentDetails?: { bank_name: string; account_number: string; account_holder: string },
+  showBranding = true,
 ): string | null {
   const phone = digitsOnly(sellerNumber);
   if (!phone) return null;
-  const body = formatWhatsAppOrderMessage(storeName, cartItems, customer, totalCents, currency, paymentMethod, paymentDetails);
+  const body = formatWhatsAppOrderMessage(storeName, cartItems, customer, totalCents, currency, paymentMethod, paymentDetails, showBranding);
   return `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
 }
 
@@ -619,10 +623,8 @@ const SummaryCard = memo(function SummaryCard({
 const CheckoutInner = memo(function Checkout({
   storeId,
   storeName,
-  ownerId,
   sellerWhatsappNumber,
   subscription: serverSubscription,
-  initialCounts,
 }: CheckoutProps) {
   // Add error state for better error handling
   const [checkoutError] = useState<string | null>(null);
@@ -648,9 +650,8 @@ const CheckoutInner = memo(function Checkout({
   const [placedOrder, setPlacedOrder] = useState<{ orderId: string; whatsappUrl: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
-  const [limitExceeded, setLimitExceeded] = useState(false);
-  const [counts, setCounts] = useState(initialCounts);
-  const [subscription, setSubscription] = useState(serverSubscription);
+  // The store's plan, only used to decide on NodeBN branding.
+  const subscription = serverSubscription;
   const [productStocks, setProductStocks] = useState<Record<string, ProductStockData>>({});
   const [hasFulfilmentScheduling, setHasFulfilmentScheduling] = useState(false);
 
@@ -658,64 +659,6 @@ const CheckoutInner = memo(function Checkout({
     if (cartStoreId !== storeId) return [];
     return items;
   }, [cartStoreId, storeId, items]);
-
-  // Fetch latest subscription and counts client-side
-  useEffect(() => {
-    const fetchSubscriptionAndCounts = async () => {
-      try {
-        const supabase = getPublicSupabase();
-
-        // Fetch latest subscription
-        const { data: subData } = await supabase
-          .from('subscriptions')
-          .select('plan, status')
-          .eq('user_id', ownerId)
-          .maybeSingle();
-
-        if (subData) {
-          setSubscription({ plan: subData.plan, status: subData.status });
-        }
-
-        // Fetch latest counts
-        const [productsRes, servicesRes, promosRes, categoriesRes, paymentsRes] = await Promise.all([
-          supabase.from('products').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-          supabase.from('services').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-          supabase.from('promo_codes').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-          supabase.from('categories').select('id', { count: 'exact' }).eq('store_id', storeId),
-          supabase.from('payments').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-        ]);
-
-        const latestCounts = {
-          products: productsRes.count || 0,
-          services: servicesRes.count || 0,
-          promos: promosRes.count || 0,
-          categories: categoriesRes.count || 0,
-          payments: paymentsRes.count || 0,
-        };
-
-        setCounts(latestCounts);
-      } catch (error) {
-        console.error('Failed to fetch latest subscription and counts:', error);
-      }
-    };
-
-    // When the shopper comes back to the page, quietly re-check the store's
-    // plan limits. This used to reload the whole page on every focus, which
-    // made the page "refresh by itself" and could empty the cart.
-    let lastCheck = Date.now();
-    const handleFocus = () => {
-      if (Date.now() - lastCheck < 60_000) return;
-      lastCheck = Date.now();
-      fetchSubscriptionAndCounts();
-    };
-
-    fetchSubscriptionAndCounts();
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, [storeId, ownerId]);
 
   // subscription is now managed by state with client-side fetching
 
@@ -811,28 +754,6 @@ const CheckoutInner = memo(function Checkout({
     fetchStocks();
   }, [cartForThisStore]);
 
-  useEffect(() => {
-    // Check limits using the subscription and counts passed from server
-    const plan = subscription.plan;
-    const limits = {
-      products: plan === 'free' ? 25 : plan === 'starter' ? 50 : plan === 'professional' ? 100 : Infinity,
-      services: plan === 'free' ? 2 : plan === 'starter' ? 5 : plan === 'professional' ? 10 : Infinity,
-      promos: plan === 'free' ? 1 : plan === 'starter' ? 3 : plan === 'professional' ? 10 : Infinity,
-      categories: plan === 'free' ? 5 : plan === 'starter' ? 15 : plan === 'professional' ? 30 : Infinity,
-      payments: plan === 'free' ? 1 : plan === 'starter' ? 2 : plan === 'professional' ? 5 : Infinity,
-    };
-
-    const exceeded = counts.products > limits.products ||
-                      counts.services > limits.services ||
-                      counts.promos > limits.promos ||
-                      counts.categories > limits.categories ||
-                      counts.payments > limits.payments;
-
-    console.log(`Checkout limit check: plan=${plan}, limits=`, limits, `counts=`, counts, `exceeded=${exceeded}`);
-
-    setLimitExceeded(exceeded);
-  }, [subscription.plan, counts]);
-
   const selectedServiceData = services.find(s => s.id === selectedService);
   const serviceFee = selectedServiceData ? selectedServiceData.fee_cents : 0;
 
@@ -879,8 +800,7 @@ const CheckoutInner = memo(function Checkout({
     debouncedName.trim().length > 0 &&
     (whatsappCountry + debouncedWhatsapp.replace(/\D/g, '')).length === 11 &&
     selectedService &&
-    selectedPayment &&
-    !limitExceeded;
+    selectedPayment;
 
   const handleCheckout = async () => {
     // SIMPLIFIED: Remove all mobile-specific logic that might cause issues
@@ -924,6 +844,7 @@ const CheckoutInner = memo(function Checkout({
           account_number: selectedPaymentData.account_number,
           account_holder: selectedPaymentData.account_holder,
         } : undefined,
+        showsBranding(subscription.plan),
       );
 
       // CRITICAL FIX: Simplified approach - create order AND deduct stock in one call
@@ -967,7 +888,7 @@ const CheckoutInner = memo(function Checkout({
         bank_name: selectedPaymentData.bank_name,
         account_number: selectedPaymentData.account_number,
         account_holder: selectedPaymentData.account_holder,
-      } : undefined);
+      } : undefined, showsBranding(subscription.plan));
       if (waUrl && data.orderId) {
         setPlacedOrder({ orderId: data.orderId, whatsappUrl: waUrl });
         // The order is saved and its WhatsApp message is ready: empty the cart
@@ -1157,17 +1078,6 @@ const CheckoutInner = memo(function Checkout({
 
         </div>
 
-        {(() => {
-          console.log('Rendering alert check: limitExceeded =', limitExceeded);
-          return limitExceeded;
-        })() && (
-          <div className="relative rounded-lg border-4 border-red-500 bg-red-100 px-6 py-4 text-lg font-bold text-red-900 dark:border-red-400 dark:bg-red-900 dark:text-red-100 shadow-lg animate-pulse">
-            ⚠️ ALERT: Store owner has exceeded their subscription limits!<br />
-            Plan: {subscription.plan}, Status: {subscription.status}<br />
-            Counts - Products: {counts.products}, Services: {counts.services}, Promos: {counts.promos}, Categories: {counts.categories}, Payments: {counts.payments}<br />
-            Customers cannot place orders at this time. Please contact the store owner to upgrade their plan.
-          </div>
-        )}
 
         <Button
           type="button"

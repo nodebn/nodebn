@@ -1,8 +1,8 @@
-import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServerSupabase } from "@/lib/supabase/public";
 import { notifyShopperOfStatus } from "@/lib/order-notify";
+import { refreshStorePages } from "@/lib/refresh-store";
 
 const STATUSES = new Set(["pending", "paid", "in_progress", "fulfilled", "cancelled", "completed"]);
 const MAX_ORDERS = 200;
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Stock may have changed: refresh those stores' cached pages.
-  touchedStores.forEach((slug) => revalidatePath(`/${slug}`, "layout"));
+  touchedStores.forEach((slug) => refreshStorePages(slug));
 
   const failed = results.filter((r) => !r.ok);
   return NextResponse.json({ ok: failed.length === 0, results }, { status: failed.length === results.length ? 400 : 200 });

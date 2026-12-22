@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { planLimits as limitsFor } from "@/lib/plans";
 
 export type DashboardPromo = {
   id: string;
@@ -70,16 +71,8 @@ const PromoManager = memo(function PromoManager({ storeId, initialPromos, subscr
     setPromos(initialPromos);
   }, [initialPromos]);
 
-  const getPromoLimit = () => {
-    const plan = subscription?.plan || 'free';
-    switch (plan) {
-      case 'free': return 1;
-      case 'starter': return 3;
-      case 'professional': return 10;
-      case 'enterprise': return Infinity;
-      default: return 1;
-    }
-  };
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const getPromoLimit = () => limitsFor(subscription?.plan).promos;
 
   const promoLimit = getPromoLimit();
   const canAddPromo = subscription ? promos.length < promoLimit : true;

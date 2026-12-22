@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
 // Admin client with no login cookie, so these queries always run with
 // service-role permissions, even when the visitor is logged in.
 import { getServerSupabase } from '@/lib/supabase/public';
@@ -7,6 +6,7 @@ import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
+import { refreshStorePages } from "@/lib/refresh-store";
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
 const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
@@ -233,7 +233,7 @@ export async function POST(request: NextRequest) {
         .single();
 
       // Stock changed: refresh this store's cached pages.
-      if (store?.slug) revalidatePath(`/${store.slug}`, 'layout');
+      if (store?.slug) refreshStorePages(store.slug);
 
       if (store?.owner_id) {
         await supabase.from('notifications').insert({

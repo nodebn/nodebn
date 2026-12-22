@@ -3,12 +3,12 @@ import { Metadata } from "next";
 import { cache } from "react";
 
 import { getPublicSupabase } from "@/lib/supabase/public";
-import { BRAND_NAME } from "@/lib/brand";
 import { ProductPageClient } from "@/components/storefront/product-page";
 import { storeAppMetadata } from "@/lib/store-icons";
 import { InstallPrompt } from "@/components/install-prompt";
 import { OrderUpdatesPrompt } from "@/components/storefront/order-updates-prompt";
 import { QuietRefresh } from "@/components/storefront/quiet-refresh";
+import { getStorePlan, storeTitle } from "@/lib/store-plan";
 
 type PageProps = {
   params: { slug: string; productSlug: string };
@@ -20,7 +20,7 @@ const getStoreAndProduct = cache(async function getStoreAndProduct(storeSlug: st
 
   const { data: store } = await supabase
     .from("stores")
-    .select("id, name, slug, description, whatsapp_number, theme_color, logo_url")
+    .select("id, name, slug, description, whatsapp_number, theme_color, logo_url, owner_id")
     .eq("slug", storeSlug)
     .eq("is_active", true)
     .single();
@@ -74,8 +74,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { store, product } = data;
 
   return {
-    title: `${product.name} - ${store.name}`,
-    description: product.description || `${product.name} from ${store.name} · ${BRAND_NAME}`,
+    ...storeTitle(
+      (await getStorePlan(store.owner_id)).plan,
+      `${product.name} - ${store.name}`,
+      product.description || `${product.name} from ${store.name}`,
+    ),
     ...storeAppMetadata(store),
   };
 }

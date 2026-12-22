@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { planLimits as limitsFor } from "@/lib/plans";
 
 type Props = {
   storeId: string;
@@ -125,16 +126,8 @@ const CategoryManager = memo(function CategoryManager({
     setCategories(initialCategories);
   }, [initialCategories]);
 
-  const getCategoryLimit = () => {
-    const plan = subscription?.plan || 'free';
-    switch (plan) {
-      case 'free': return 5;
-      case 'starter': return 15;
-      case 'professional': return 30;
-      case 'enterprise': return Infinity;
-      default: return 5;
-    }
-  };
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const getCategoryLimit = () => limitsFor(subscription?.plan).categories;
 
   const categoryLimit = getCategoryLimit();
   const canAddCategory = subscription ? categories.length < categoryLimit : true;
@@ -188,13 +181,8 @@ const CategoryManager = memo(function CategoryManager({
     try {
       if (!editingId) {
         // Check category limit based on plan
-        const planLimits: Record<string, number> = {
-          free: 5,
-          starter: 15,
-          professional: 30,
-          enterprise: -1, // unlimited
-        };
-        const limit = planLimits[plan] ?? 3;
+        const planLimit = limitsFor(plan).categories;
+        const limit = planLimit === Infinity ? -1 : planLimit; // -1 = unlimited
         if (limit !== -1) {
           const { count } = await supabase
             .from('categories')
