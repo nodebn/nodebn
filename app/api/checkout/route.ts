@@ -6,6 +6,8 @@ import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
+import { getStorePlan } from '@/lib/store-plan';
+import { hasOrderAlerts } from '@/lib/plans';
 import { refreshStorePages } from "@/lib/refresh-store";
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
@@ -246,7 +248,9 @@ export async function POST(request: NextRequest) {
         console.log('✅ Notification sent to seller');
 
         // Phone alert to the seller's own devices (never to shoppers).
-        const devices = await sendPushToUser(store.owner_id, {
+        // Paid plans, plus sellers who had alerts before they became paid.
+        const ownerPlan = await getStorePlan(store.owner_id);
+        const devices = !hasOrderAlerts(ownerPlan.plan, ownerPlan.freeAlerts) ? 0 : await sendPushToUser(store.owner_id, {
           ...buildSellerOrderAlert({
             orderId: order!.id,
             storeName: store.name,

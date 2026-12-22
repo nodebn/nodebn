@@ -8,17 +8,21 @@ import { effectivePlanId, showsBranding } from "@/lib/plans";
  * The store owner's current plan. Cached per request, so page metadata and
  * the page itself share one database query.
  */
-export const getStorePlan = cache(async (ownerId: string | null | undefined) => {
-  if (!ownerId) return { plan: "free", status: "active" };
+export type StorePlan = { plan: string; status: string; freeAlerts: boolean };
+
+export const getStorePlan = cache(async (ownerId: string | null | undefined): Promise<StorePlan> => {
+  if (!ownerId) return { plan: "free", status: "active", freeAlerts: false };
   const { data } = await getServerSupabase()
     .from("subscriptions")
-    .select("plan, status, end_date, updated_at")
+    .select("plan, status, end_date, free_alerts, updated_at")
     .eq("user_id", ownerId)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   // Expired or ended paid plans count as Free.
-  return data ? { plan: effectivePlanId(data), status: data.status as string } : { plan: "free", status: "active" };
+  return data
+    ? { plan: effectivePlanId(data), status: data.status as string, freeAlerts: Boolean(data.free_alerts) }
+    : { plan: "free", status: "active", freeAlerts: false };
 });
 
 /**

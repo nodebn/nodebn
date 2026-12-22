@@ -1,7 +1,8 @@
 "use client";
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
-import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, planLimits } from "@/lib/plans";
+import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits } from "@/lib/plans";
+import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -51,7 +52,7 @@ type Props = {
   services: DashboardService[];
   promos: DashboardPromo[];
   payments: DashboardPayment[];
-  subscription: { plan: string; status: string; end_date?: string | null; paid_plan?: string };
+  subscription: { plan: string; status: string; end_date?: string | null; paid_plan?: string; is_trial?: boolean; free_alerts?: boolean };
   productsCount: number;
 };
 
@@ -82,6 +83,7 @@ function DashboardClientComponent({
     promos: 'idle',
     payments: 'idle',
     upgrade: 'idle',
+    sales: 'idle',
   });
 
   const handleTabChange = useCallback((value: string) => {
@@ -110,7 +112,11 @@ function DashboardClientComponent({
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
 
-  const isPaid = ['starter', 'professional', 'enterprise'].includes(clientSubscription?.plan || serverSubscription.plan || 'free');
+  // "isPaid" gates the in-page new-order alert: plans with order alerts, plus
+  // sellers who had alerts before they became a paid feature.
+  const subNow = clientSubscription ?? serverSubscription;
+  const isPaid = hasOrderAlerts(subNow?.plan, subNow?.free_alerts);
+  const salesAllowed = hasSalesSummary(subNow?.plan);
 
 
   const [counts, setCounts] = useState<{
@@ -138,7 +144,7 @@ function DashboardClientComponent({
     const fetchSubscription = async () => {
       const { data: subRow } = await supabase
         .from("subscriptions")
-        .select("plan, status, end_date")
+        .select("plan, status, end_date, is_trial, free_alerts")
         .eq("user_id", userId)
         .maybeSingle();
 
@@ -149,9 +155,12 @@ function DashboardClientComponent({
           status: subRow.status as string,
           end_date: (subRow.end_date as string | null) ?? null,
           paid_plan: subRow.plan as string,
+          is_trial: Boolean(subRow.is_trial),
+          free_alerts: Boolean(subRow.free_alerts),
         };
         setClientSubscription((prev) =>
           prev && prev.plan === next.plan && prev.status === next.status && prev.end_date === next.end_date
+            && prev.is_trial === next.is_trial && prev.free_alerts === next.free_alerts
             ? prev
             : next,
         );
@@ -296,18 +305,19 @@ function DashboardClientComponent({
         const sub = clientSubscription;
         if (!sub) return null;
         const paidName = getPlan(sub.paid_plan).name;
+        const what = sub.is_trial ? `${paidName} trial` : `${paidName} plan`;
         const left = daysUntil(sub.end_date);
         if (sub.plan !== 'free' && sub.end_date && left !== null && left <= 7) {
           return (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
               <h3 className="font-semibold text-amber-900 dark:text-amber-100">
-                Your {paidName} plan ends {left <= 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days`} ({formatPlanDate(sub.end_date)})
+                Your {what} ends {left <= 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days`} ({formatPlanDate(sub.end_date)})
               </h3>
               <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
-                Renew to keep your higher limits and no &ldquo;Powered by NodeBN&rdquo; branding. Your store keeps taking orders either way.
+                {sub.is_trial ? 'Upgrade' : 'Renew'} to keep order alerts on your phone, your sales summary and no &ldquo;Powered by NodeBN&rdquo; branding. Your store keeps taking orders either way.
               </p>
               <Button size="sm" className="mt-3" asChild>
-                <a href="/dashboard?tab=upgrade">Renew plan</a>
+                <a href="/dashboard?tab=upgrade">{sub.is_trial ? 'See plans' : 'Renew plan'}</a>
               </Button>
             </div>
           );
@@ -316,13 +326,13 @@ function DashboardClientComponent({
           return (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
               <h3 className="font-semibold">
-                Your {paidName} plan has ended{sub.end_date ? ` (${formatPlanDate(sub.end_date)})` : ''}
+                Your {what} has ended{sub.end_date ? ` (${formatPlanDate(sub.end_date)})` : ''}
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Your store is on the Free plan now and still takes orders. Renew to get your {paidName} features back.
+                Your store is on the Free plan now and still takes orders. {sub.is_trial ? 'Upgrade' : 'Renew'} to get your {paidName} features back.
               </p>
               <Button size="sm" className="mt-3" asChild>
-                <a href="/dashboard?tab=upgrade">Renew plan</a>
+                <a href="/dashboard?tab=upgrade">{sub.is_trial ? 'See plans' : 'Renew plan'}</a>
               </Button>
             </div>
           );
@@ -458,7 +468,7 @@ function DashboardClientComponent({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             <p className="text-sm text-muted-foreground">
               Plan: <span className="font-medium text-foreground">
-                {getPlan(clientSubscription.plan).name}
+                {getPlan(clientSubscription.plan).name}{clientSubscription.is_trial && clientSubscription.plan !== 'free' ? ' trial' : ''}
               </span>
               {clientSubscription.plan !== 'free' && clientSubscription.end_date ? (
                 <span className="text-muted-foreground"> · until {formatPlanDate(clientSubscription.end_date)}</span>
@@ -471,7 +481,7 @@ function DashboardClientComponent({
                 {clientSubscription.status}
               </span>
             </p>
-            {clientSubscription.plan !== 'enterprise' && (
+            {(clientSubscription.plan !== 'business' || clientSubscription.is_trial) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -499,7 +509,7 @@ function DashboardClientComponent({
         </div>
       ) : (
         <>
-        <OrderAlertsCard />
+        <OrderAlertsCard allowed={isPaid} />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full" style={{ contain: 'layout' }}>
           <TabsList className="grid h-auto w-full max-w-4xl grid-cols-2 gap-1 p-1 sm:flex sm:flex-wrap sm:overflow-x-auto sm:scrollbar-hide lg:grid-cols-none lg:flex-nowrap">
             <TabsTrigger
@@ -601,6 +611,13 @@ function DashboardClientComponent({
             </TabsTrigger>
 
             <TabsTrigger
+              value="sales"
+              className="text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative"
+            >
+              Sales{salesAllowed ? '' : ' 🔒'}
+            </TabsTrigger>
+
+            <TabsTrigger
               value="upgrade"
               className={`text-xs sm:text-sm col-span-2 sm:col-span-1 transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
                 tabStates.upgrade === 'loading' ? 'border-blue-500 animate-pulse' :
@@ -680,9 +697,15 @@ function DashboardClientComponent({
               />
             )}
           </TabsContent>
+          <TabsContent value="sales" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
+            {activeTab === 'sales' ? <SalesSummary storeId={store.id} allowed={salesAllowed} /> : null}
+          </TabsContent>
           <TabsContent value="upgrade" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
             {tabStates.upgrade === 'loading' ? <TabLoading /> : (
-              <UpgradeManager subscription={clientSubscription || { plan: 'free', status: 'active' }} />
+              <UpgradeManager
+                subscription={clientSubscription || { plan: 'free', status: 'active' }}
+                storeSlug={store.slug}
+              />
             )}
           </TabsContent>
         </Tabs>

@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from "next/server";
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/admin/:path*",
     "/login/:path*",
     "/upgrade/:path*",
     "/complete-invitation/:path*",
@@ -35,6 +36,7 @@ function copyAuthCookies(from: NextResponse, to: NextResponse) {
 // Storefront pages don't, so they skip this and start loading straight away.
 const AUTH_PREFIXES = [
   "/dashboard",
+  "/admin",
   "/login",
   "/upgrade",
   "/complete-invitation",
@@ -85,7 +87,7 @@ export async function middleware(request: NextRequest) {
     user = u;
   }
 
-  if (pathname.startsWith("/dashboard") && !user) {
+  if ((pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", pathname);
