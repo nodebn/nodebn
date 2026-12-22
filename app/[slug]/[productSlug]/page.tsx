@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { linkPreview } from "@/lib/link-preview";
 import { Metadata } from "next";
 import { cache } from "react";
 
@@ -20,7 +21,7 @@ const getStoreAndProduct = cache(async function getStoreAndProduct(storeSlug: st
 
   const { data: store } = await supabase
     .from("stores")
-    .select("id, name, slug, description, whatsapp_number, theme_color, logo_url, owner_id")
+    .select("id, name, slug, description, whatsapp_number, theme_color, logo_url, owner_id, updated_at")
     .eq("slug", storeSlug)
     .eq("is_active", true)
     .single();
@@ -80,6 +81,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       product.description || `${product.name} from ${store.name}`,
     ),
     ...storeAppMetadata(store),
+    ...linkPreview({
+      title: `${product.name} · ${store.name}`,
+      description: product.description || `Order ${product.name} from ${store.name} on WhatsApp`,
+      path: `/${store.slug}/${product.slug}`,
+      image: { store: store.slug, product: product.slug },
+      version: [product.updated_at, store.updated_at].filter(Boolean).sort().pop() ?? null,
+    }),
   };
 }
 
