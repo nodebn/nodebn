@@ -64,6 +64,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
   let payments: DashboardPayment[] = [];
   let productsCount = 0;
   let ordersCount = 0;
+  let newestOrderAt: string | null = null;
 
   if (store) {
     // Everything below only needs the store: load it all at the same time.
@@ -95,6 +96,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
       { data: promoRows },
       { data: paymentRows },
       { count: orderCount },
+      { data: newestOrder },
     ] = await Promise.all([
       productsWithVariants,
       // Total count for plan limits
@@ -122,10 +124,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
         .order("created_at", { ascending: false }),
       // Only the number, for the "Get your first order" checklist.
       supabase.from("orders").select("id", { count: "exact", head: true }).eq("store_id", store.id),
+      // When the newest order came in, for the "order waited hours" suggestion.
+      supabase.from("orders").select("created_at").eq("store_id", store.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
 
     productsCount = count || 0;
     ordersCount = orderCount || 0;
+    newestOrderAt = (newestOrder?.created_at as string | undefined) ?? null;
 
     const variantsMap: Record<string, DashboardProduct["product_variants"]> = {};
     variantsData.forEach((v) => {
@@ -220,6 +225,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
       subscription={subscription}
       productsCount={productsCount}
       ordersCount={ordersCount}
+      newestOrderAt={newestOrderAt}
     />
   );
 }
