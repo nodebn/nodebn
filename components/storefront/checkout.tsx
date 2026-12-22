@@ -888,7 +888,7 @@ const CheckoutInner = memo(function Checkout({
         bank_name: selectedPaymentData.bank_name,
         account_number: selectedPaymentData.account_number,
         account_holder: selectedPaymentData.account_holder,
-      } : undefined, showsBranding(subscription.plan));
+      } : undefined, typeof data.showBranding === 'boolean' ? data.showBranding : showsBranding(subscription.plan));
       if (waUrl && data.orderId) {
         setPlacedOrder({ orderId: data.orderId, whatsappUrl: waUrl });
         // The order is saved and its WhatsApp message is ready: empty the cart

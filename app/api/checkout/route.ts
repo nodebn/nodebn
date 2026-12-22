@@ -7,7 +7,7 @@ import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
 import { getStorePlan } from '@/lib/store-plan';
-import { hasOrderAlerts } from '@/lib/plans';
+import { hasOrderAlerts, showsBranding } from '@/lib/plans';
 import { refreshStorePages } from "@/lib/refresh-store";
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
@@ -128,6 +128,13 @@ export async function POST(request: NextRequest) {
   }
 
 
+    // "Powered by NodeBN" follows the store's plan right now, not the plan the
+    // shopper's page had when it was opened (it may be older than an upgrade).
+    const { data: storeOwner } = await supabase.from('stores').select('owner_id').eq('id', storeId).maybeSingle();
+    const showBranding = showsBranding((await getStorePlan(storeOwner?.owner_id)).plan);
+    const baseMessage = (typeof whatsappMessage === 'string' ? whatsappMessage : '').replace(/\s*\*Powered by NodeBN\*\s*$/, '');
+    const finalMessage = showBranding ? `${baseMessage}\n\n*Powered by NodeBN*` : baseMessage;
+
     // Create order using database function that bypasses RLS
     console.log('📝 Creating order via database function...');
     const { data: orderId, error: orderError } = await supabase.rpc('create_order_bypass_rls', {
@@ -137,7 +144,7 @@ export async function POST(request: NextRequest) {
       p_customer_notes: customer.notes.trim(),
       p_total_cents: totalCents,
       p_currency: currency,
-      p_whatsapp_message: whatsappMessage,
+      p_whatsapp_message: finalMessage,
       p_customer_whatsapp: customer.whatsapp,
       p_fulfilment_date: customer.fulfilmentDate,
       p_fulfilment_time: customer.fulfilmentTime,
@@ -158,7 +165,7 @@ export async function POST(request: NextRequest) {
             customer_notes: customer.notes.trim(),
             total_cents: totalCents,
             currency,
-            whatsapp_message: whatsappMessage,
+            whatsapp_message: finalMessage,
             customer_whatsapp: customer.whatsapp,
             fulfilment_date: customer.fulfilmentDate,
             fulfilment_time: customer.fulfilmentTime,
@@ -274,6 +281,7 @@ export async function POST(request: NextRequest) {
     console.log('🎉 Checkout completed successfully');
     return NextResponse.json({
       success: true,
+      showBranding,
       orderId: order!.id,
       message: 'Order placed successfully'
     });
