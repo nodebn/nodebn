@@ -6,6 +6,8 @@ import { AdminSellers, type SellerRow } from "@/components/admin/admin-sellers";
 
 export const metadata: Metadata = { title: "Admin · Sellers", robots: { index: false } };
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+export const revalidate = 0;
 
 /** NodeBN admin: see every seller and activate plans. Admins only (ADMIN_EMAILS). */
 export default async function AdminPage() {
