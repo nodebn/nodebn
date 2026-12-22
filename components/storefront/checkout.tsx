@@ -699,10 +699,14 @@ export const Checkout = memo(function Checkout({
       }
     };
 
+    // When the shopper comes back to the page, quietly re-check the store's
+    // plan limits. This used to reload the whole page on every focus, which
+    // made the page "refresh by itself" and could empty the cart.
+    let lastCheck = Date.now();
     const handleFocus = () => {
-      // Force page reload to get fresh server data when window gains focus
-      // This ensures subscription changes are reflected immediately
-      window.location.reload();
+      if (Date.now() - lastCheck < 60_000) return;
+      lastCheck = Date.now();
+      fetchSubscriptionAndCounts();
     };
 
     fetchSubscriptionAndCounts();

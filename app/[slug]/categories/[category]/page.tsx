@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 
 import { Checkout } from "@/components/storefront/checkout";
@@ -15,7 +16,7 @@ type PageProps = {
   params: { slug: string; category: string };
 };
 
-async function getStoreBySlug(slug: string) {
+const getStoreBySlug = cache(async function getStoreBySlug(slug: string) {
   const supabase = getPublicSupabase();
   const normalized = slug.trim().toLowerCase();
 
@@ -32,17 +33,14 @@ async function getStoreBySlug(slug: string) {
   }
 
   return store;
-}
+});
 
 async function getSubscriptionForUser(userId: string) {
   const supabase = getServerSupabase();
-  const timestamp = Date.now();
 
-  // Log the Supabase URL being used
-  console.log(`[${timestamp}] Using Supabase URL: ${process.env.NEXT_PUBLIC_SUPABASE_URL}`);
 
-  // Add timestamp to force fresh query and use single() for error handling
-  const { data: subRow, error } = await supabase
+  // Latest subscription for the store owner
+  const { data: subRow } = await supabase
     .from("subscriptions")
     .select("plan, status, updated_at")
     .eq("user_id", userId)
@@ -50,12 +48,6 @@ async function getSubscriptionForUser(userId: string) {
     .limit(1)
     .single();
 
-  // Debug logging
-  if (subRow) {
-    console.log(`[${timestamp}] Subscription found for user ${userId}: plan=${subRow.plan}, status=${subRow.status}, updated_at=${subRow.updated_at}`);
-  } else {
-    console.log(`[${timestamp}] No subscription found for user ${userId}, using free plan. Error: ${error?.message}`);
-  }
 
   return subRow ? { plan: subRow.plan, status: subRow.status } : { plan: 'free', status: 'active' };
 }
@@ -64,11 +56,11 @@ async function getStoreCounts(storeId: string) {
   const supabase = getServerSupabase();
   // Get counts for the store (only active items)
   const [productsRes, servicesRes, promosRes, categoriesRes, paymentsRes] = await Promise.all([
-    supabase.from('products').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-    supabase.from('services').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-    supabase.from('promo_codes').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
-    supabase.from('categories').select('id', { count: 'exact' }).eq('store_id', storeId),
-    supabase.from('payments').select('id', { count: 'exact' }).eq('store_id', storeId).eq('is_active', true),
+    supabase.from('products').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('is_active', true),
+    supabase.from('services').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('is_active', true),
+    supabase.from('promo_codes').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('is_active', true),
+    supabase.from('categories').select('id', { count: 'exact', head: true }).eq('store_id', storeId),
+    supabase.from('payments').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('is_active', true),
   ]);
 
   const counts = {
@@ -79,7 +71,6 @@ async function getStoreCounts(storeId: string) {
     payments: paymentsRes.count || 0,
   };
 
-  console.log(`Store ${storeId} counts:`, counts);
 
   return counts;
 }
@@ -164,15 +155,20 @@ async function getProductsForCategory(storeId: string, categoryName: string, cat
 
   // Fetch images for these products
   const productIds = productsData.map(p => p.id);
-  const imagesPromises = productIds.map(id =>
+  // Images and variants in parallel, each in one request for all products.
+  const [imagesRes, variantsRes] = await Promise.all([
     supabase
       .from("product_images")
       .select("product_id, url, alt_text, sort_order")
-      .eq("product_id", id)
-  );
-  const imagesResults = await Promise.all(imagesPromises);
-  const imagesData = imagesResults.flatMap(result => result.data || []);
-  const imagesError = imagesResults.find(result => result.error)?.error;
+      .in("product_id", productIds),
+    supabase
+      .from("product_variants")
+      .select("id, product_id, name, price_cents, stock_quantity, is_active")
+      .in("product_id", productIds)
+      .eq("is_active", true),
+  ]);
+  const imagesData = imagesRes.data;
+  const imagesError = imagesRes.error;
 
   if (imagesError) {
     console.error("[images]", imagesError.message);
@@ -184,12 +180,8 @@ async function getProductsForCategory(storeId: string, categoryName: string, cat
     imagesMap[img.product_id].push(img);
   });
 
-  // Fetch variants for these products
-  const { data: variantsData, error: variantsError } = await supabase
-    .from("product_variants")
-    .select("id, product_id, name, price_cents, stock_quantity, is_active")
-    .in("product_id", productIds)
-    .eq("is_active", true);
+  const variantsData = variantsRes.data;
+  const variantsError = variantsRes.error;
 
   if (variantsError) {
     console.error("[variants]", variantsError.message);
@@ -202,7 +194,6 @@ async function getProductsForCategory(storeId: string, categoryName: string, cat
   });
 
   const products = productsData.map(row => normalizeProduct(row, categoryMap, imagesMap[row.id] || [], variantsMap[row.id] || []));
-  console.log('normalized products for category:', products.map(p => ({ id: p.id, variants: p.product_variants })));
   return products;
 }
 
@@ -221,9 +212,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0; // Force fresh data on every request
-export const fetchCache = 'force-no-store'; // Prevent any caching
+// Pages are cached and rebuilt in the background at most once a minute.
+// Seller edits and new orders refresh them immediately (revalidatePath).
+export const revalidate = 60;
+
+// No pages are built ahead of time: each one is built on its first visit,
+// then served from the cache (and refreshed as described above).
+export async function generateStaticParams() {
+  return [];
+}
 
 export default async function CategoryPage({ params }: PageProps) {
   const { slug, category } = params;
@@ -234,9 +231,12 @@ export default async function CategoryPage({ params }: PageProps) {
     notFound();
   }
 
-  const subscription = store.owner_id ? await getSubscriptionForUser(store.owner_id) : { plan: 'free', status: 'active' };
-  const counts = await getStoreCounts(store.id);
-  const categoryRows = await getCategoriesForStore(store.id);
+  // Load independent data at the same time; products need the categories first.
+  const [subscription, counts, categoryRows] = await Promise.all([
+    store.owner_id ? getSubscriptionForUser(store.owner_id) : Promise.resolve({ plan: 'free', status: 'active' }),
+    getStoreCounts(store.id),
+    getCategoriesForStore(store.id),
+  ]);
   const categoryMap = categoryRows.reduce((map, cat) => {
     map[cat.id] = cat.name;
     return map;

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
+import { cache } from "react";
 
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { BRAND_NAME } from "@/lib/brand";
@@ -12,7 +13,8 @@ type PageProps = {
   params: { slug: string; productSlug: string };
 };
 
-async function getStoreAndProduct(storeSlug: string, productSlug: string) {
+// Shared by generateMetadata and the page, so the queries run once per request.
+const getStoreAndProduct = cache(async function getStoreAndProduct(storeSlug: string, productSlug: string) {
   const supabase = getPublicSupabase();
 
   const { data: store } = await supabase
@@ -34,20 +36,21 @@ async function getStoreAndProduct(storeSlug: string, productSlug: string) {
 
   if (!product) return null;
 
-  console.log('product.id:', product.id);
-
-  const { data: productImages, error: imagesError } = await supabase
-    .from("product_images")
-    .select("id, url, sort_order, variant_id")
-    .eq("product_id", product.id);
-  console.log('productImages:', productImages, 'imagesError:', imagesError);
+  const [
+    { data: productImages, error: imagesError },
+    { data: productVariants, error: variantsError },
+  ] = await Promise.all([
+    supabase
+      .from("product_images")
+      .select("id, url, sort_order, variant_id")
+      .eq("product_id", product.id),
+    supabase
+      .from("product_variants")
+      .select("id, name, price_cents, stock_quantity")
+      .eq("product_id", product.id)
+      .eq("is_active", true),
+  ]);
   if (imagesError) console.error('Images fetch error:', imagesError);
-
-  const { data: productVariants, error: variantsError } = await supabase
-    .from("product_variants")
-    .select("id, name, price_cents, stock_quantity")
-    .eq("product_id", product.id)
-    .eq("is_active", true);
   if (variantsError) console.error('Variants fetch error:', variantsError);
 
   const fullProduct = {
@@ -56,9 +59,8 @@ async function getStoreAndProduct(storeSlug: string, productSlug: string) {
     product_variants: productVariants || [],
   };
 
-  console.log('fullProduct:', fullProduct, 'productVariants:', productVariants);
   return { store, product: fullProduct };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug, productSlug } = params;
@@ -77,9 +79,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0; // No cache
-export const fetchCache = 'force-no-store'; // Prevent any caching
+// Cached and rebuilt in the background at most once a minute.
+// Seller edits and new orders refresh it immediately (revalidatePath).
+export const revalidate = 60;
+
+// No pages are built ahead of time: each one is built on its first visit,
+// then served from the cache (and refreshed as described above).
+export async function generateStaticParams() {
+  return [];
+}
 
 export default async function ProductPage({ params }: PageProps) {
   const { slug, productSlug } = params;

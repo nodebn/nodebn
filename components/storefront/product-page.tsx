@@ -63,6 +63,10 @@ type Props = {
 
 export function ProductPageClient({ store, product }: Props) {
   const router = useRouter();
+  // The store page is where shoppers go next (after Add, or Back): load it early.
+  useEffect(() => {
+    router.prefetch(`/${store.slug}`);
+  }, [router, store.slug]);
   const { items, addItem } = useCart();
   const [selectedImage, setSelectedImage] = useState(0);
 
