@@ -136,6 +136,7 @@ export function planFeatures(plan: string | null | undefined): string[] {
   ];
   if (p.orderAlerts) features.push("📲 New-order alerts on your phone");
   if (p.salesSummary) features.push("Sales summary: revenue, best sellers, CSV export");
+  features.push(p.showsBranding ? "1 story poster a week" : "Unlimited story posters for Status & Stories");
   features.push(p.showsBranding ? "“Powered by NodeBN” on your store" : "No “Powered by NodeBN” branding");
   features.push(p.prioritySupport ? "Priority WhatsApp support" : "WhatsApp support");
   return features;
