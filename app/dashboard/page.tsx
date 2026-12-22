@@ -11,8 +11,10 @@ import type {
 } from "@/components/dashboard/types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { effectivePlanId } from "@/lib/plans";
+import { cookies } from "next/headers";
+import { SETUP_LATER_COOKIE, needsSetup } from "@/lib/setup";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams?: { tab?: string } }) {
   const supabase = createServerSupabaseClient();
   const {
     data: { user },
@@ -187,6 +189,21 @@ export default async function DashboardPage() {
       account_holder: row.account_holder as string,
       is_active: Boolean(row.is_active),
     }));
+  }
+
+  // Stores that can't take orders yet open the setup guide, unless the seller
+  // chose "Do this later" (for a few days) or opened a specific tab.
+  if (
+    store &&
+    !searchParams?.tab &&
+    cookies().get(SETUP_LATER_COOKIE)?.value !== store.id &&
+    needsSetup({
+      hasWhatsapp: Boolean(store.whatsapp_number?.trim()),
+      hasPayment: payments.some((p) => p.is_active),
+      hasProduct: productsCount > 0,
+    })
+  ) {
+    redirect("/dashboard/setup");
   }
 
   return (

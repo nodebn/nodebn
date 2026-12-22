@@ -21,15 +21,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { planLimits as limitsFor } from "@/lib/plans";
+import { BANK_LOGOS, BRUNEI_BANKS } from "@/lib/banks";
 
-const BANK_LOGOS: Record<string, string> = {
-  'Baiduri Bank': '/images/banks/baiduri.svg',
-  'Bank Islam Brunei Darussalam': '/images/banks/bibd.jpg',
-  'Standard Chartered Brunei': '/images/banks/scb.png',
-  'TAIB': '/images/banks/taib.png',
-  'BIBD VCARD': '/images/banks/bibd-vcard.jpg',
-  'Cash Upon Delivery': '/images/banks/cod.png',
-};
+
 
 export type DashboardPayment = {
   id: string;
@@ -46,14 +40,7 @@ type Props = {
   subscription?: { plan: string; status: string };
 };
 
-const BRUNEI_BANKS = [
-  'Baiduri Bank',
-  'Bank Islam Brunei Darussalam',
-  'Standard Chartered Brunei',
-  'TAIB',
-  'BIBD VCARD',
-  'Cash Upon Delivery',
-];
+
 
 function normalizePayment(row: Record<string, unknown>): DashboardPayment {
   return {

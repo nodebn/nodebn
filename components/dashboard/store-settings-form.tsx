@@ -27,7 +27,7 @@ type Props = {
   ownerId: string;
 };
 
-async function uploadLogo(file: File, storeId: string): Promise<string> {
+export async function uploadLogo(file: File, storeId: string): Promise<string> {
   const supabase = createBrowserSupabaseClient();
 
   // Compress the image
