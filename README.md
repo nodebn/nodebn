@@ -228,7 +228,7 @@ dashboard checks, storefront and admin page all read from it.
 - **Old plan names** (`starter`, `professional`, `enterprise`) map to Pro and
   Business in code and in `activate_plan`.
 - **Payment reference:** each seller pays with `NODEBN-<STORE-SLUG>` in the
-  transfer description (shown in their Upgrade tab, and searchable in the admin page).
+  transfer remark (shown in their Upgrade tab, and searchable in the admin page).
 
 A paid plan counts while its subscription is `active` and its `end_date` is
 empty (no expiry) or in the future. Otherwise the store is treated as
