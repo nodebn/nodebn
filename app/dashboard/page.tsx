@@ -10,6 +10,7 @@ import type {
   DashboardPayment,
 } from "@/components/dashboard/types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { effectivePlanId } from "@/lib/plans";
 
 export default async function DashboardPage() {
   const supabase = createServerSupabaseClient();
@@ -30,7 +31,7 @@ export default async function DashboardPage() {
       .maybeSingle(),
     supabase
       .from("subscriptions")
-      .select("plan, status, updated_at")
+      .select("plan, status, end_date, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -40,8 +41,11 @@ export default async function DashboardPage() {
   if (storeError) console.error("Dashboard store error:", storeError.message);
   if (subError) console.error("Dashboard subscription error:", subError.message);
 
-  // The seller's real plan (store.plan defaults to 'free')
-  const subscription = subData ? { plan: subData.plan, status: subData.status } : { plan: "free", status: "active" };
+  // The plan the seller actually has now: an expired or ended paid plan
+  // counts as Free. paid_plan and end_date are kept to show renewal notices.
+  const subscription = subData
+    ? { plan: effectivePlanId(subData), status: subData.status as string, end_date: (subData.end_date as string | null) ?? null, paid_plan: subData.plan as string }
+    : { plan: "free", status: "active", end_date: null, paid_plan: "free" };
 
   const store = storeRow as DashboardStore | null;
   let products: DashboardProduct[] = [];

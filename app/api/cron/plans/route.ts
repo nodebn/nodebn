@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Resend } from "resend";
+import { getServerSupabase } from "@/lib/supabase/public";
+import { sendPushToUser } from "@/lib/push";
+import { formatPlanDate, getPlan } from "@/lib/plans";
+import { refreshStorePages } from "@/lib/refresh-store";
+
+/**
+ * Daily plan check (Vercel Cron, see vercel.json):
+ * - reminds sellers 7 days and 1 day before their paid plan ends
+ * - ends paid plans whose end date has passed (the store moves to Free) and
+ *   tells the seller
+ *
+ * Every step is recorded (reminder_*_sent_at, ended_notice_sent_at), so
+ * running it again sends nothing twice. If CRON_SECRET is set in Vercel,
+ * only Vercel's scheduler can run it.
+ */
+export const dynamic = "force-dynamic";
+
+const DAY = 24 * 60 * 60 * 1000;
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nodebn.vercel.app";
+
+type Sub = {
+  id: string;
+  user_id: string;
+  plan: string;
+  status: string;
+  end_date: string | null;
+  reminder_7d_sent_at: string | null;
+  reminder_1d_sent_at: string | null;
+  ended_notice_sent_at: string | null;
+};
+
+type Kind = "7d" | "1d" | "ended";
+
+function message(kind: Kind, planName: string, endDate: string) {
+  const date = formatPlanDate(endDate);
+  if (kind === "7d") {
+    const days = Math.max(2, Math.ceil((new Date(endDate).getTime() - Date.now()) / DAY));
+    return {
+      title: `Your ${planName} plan ends in ${days} days`,
+      body: `It ends on ${date}. Renew to keep your higher limits and no NodeBN branding.`,
+    };
+  }
+  if (kind === "1d") {
+    return {
+      title: `Your ${planName} plan ends tomorrow`,
+      body: `It ends on ${date}. Renew today to keep your ${planName} features.`,
+    };
+  }
+  return {
+    title: `Your ${planName} plan has ended`,
+    body: `Your store is on the Free plan now and still takes orders. Renew any time to get your ${planName} features back.`,
+  };
+}
+
+async function tellSeller(userId: string, kind: Kind, planName: string, endDate: string) {
+  const admin = getServerSupabase();
+  const { title, body } = message(kind, planName, endDate);
+  const url = "/dashboard?tab=upgrade";
+
+  // Dashboard bell, phone notification and email. Each is best effort.
+  await admin.from("notifications").insert({
+    user_id: userId,
+    type: kind === "ended" ? "plan_ended" : "plan_reminder",
+    title,
+    message: body,
+    data: { url },
+  }).then(({ error }) => { if (error) console.error("plan notification insert:", error.message); });
+
+  await sendPushToUser(userId, { title: `⏰ ${title}`, body, url, tag: `plan-${kind}` });
+
+  if (resend) {
+    try {
+      const { data } = await admin.auth.admin.getUserById(userId);
+      const email = data.user?.email;
+      if (email) {
+        await resend.emails.send({
+          from: "NodeBN <noreply@nodebn.com>",
+          to: email,
+          subject: title,
+          html: `<p>${body}</p><p><a href="${APP_URL}${url}">Open your NodeBN dashboard</a></p>
+                 <p style="color:#666;font-size:13px">To renew, transfer the plan price and send the receipt on WhatsApp, as shown in the Upgrade tab.</p>`,
+        });
+      }
+    } catch (e) {
+      console.error("plan email failed:", e);
+    }
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const admin = getServerSupabase();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  const { data: subs, error } = await admin
+    .from("subscriptions")
+    .select("id, user_id, plan, status, end_date, reminder_7d_sent_at, reminder_1d_sent_at, ended_notice_sent_at")
+    .eq("status", "active")
+    .neq("plan", "free")
+    .not("end_date", "is", null)
+    .lte("end_date", new Date(now + 7 * DAY).toISOString());
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  const done = { reminded7d: 0, reminded1d: 0, ended: 0 };
+
+  for (const s of (subs ?? []) as Sub[]) {
+    // Double-check what the query asked for: an active paid plan ending within 7 days.
+    if (s.status !== "active" || getPlan(s.plan).id === "free" || !s.end_date) continue;
+    const msLeft = new Date(s.end_date).getTime() - now;
+    if (msLeft > 7 * DAY) continue;
+    const endDate = s.end_date;
+    const planName = getPlan(s.plan).name;
+
+    if (msLeft <= 0) {
+      // End the plan, then tell the seller once.
+      const { data: ended } = await admin
+        .from("subscriptions")
+        .update({ status: "expired", updated_at: nowIso })
+        .eq("id", s.id)
+        .eq("status", "active")
+        .select("id");
+      if (ended?.length && !s.ended_notice_sent_at) {
+        await tellSeller(s.user_id, "ended", planName, endDate);
+        await admin.from("subscriptions").update({ ended_notice_sent_at: nowIso }).eq("id", s.id);
+        done.ended++;
+      }
+      // Branding comes back on the store: refresh its cached pages.
+      const { data: store } = await admin.from("stores").select("slug").eq("owner_id", s.user_id).maybeSingle();
+      if (store?.slug) refreshStorePages(store.slug);
+    } else if (msLeft <= DAY && !s.reminder_1d_sent_at) {
+      await tellSeller(s.user_id, "1d", planName, endDate);
+      // A 1-day reminder also covers the 7-day one if it was missed.
+      await admin.from("subscriptions").update({ reminder_1d_sent_at: nowIso, reminder_7d_sent_at: s.reminder_7d_sent_at ?? nowIso }).eq("id", s.id);
+      done.reminded1d++;
+    } else if (msLeft > DAY && !s.reminder_7d_sent_at) {
+      await tellSeller(s.user_id, "7d", planName, endDate);
+      await admin.from("subscriptions").update({ reminder_7d_sent_at: nowIso }).eq("id", s.id);
+      done.reminded7d++;
+    }
+  }
+
+  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done });
+}

@@ -104,3 +104,37 @@ export function planFeatures(plan: string | null | undefined): string[] {
     p.prioritySupport ? "Priority WhatsApp support" : "WhatsApp support",
   ];
 }
+
+// ---- Plan expiry ----
+
+export type SubscriptionRow = {
+  plan: string | null;
+  status: string | null;
+  end_date?: string | null;
+};
+
+/**
+ * The plan a seller actually gets right now: their plan while it is active
+ * and before its end date (no end date = no expiry), otherwise Free.
+ */
+export function effectivePlanId(sub: SubscriptionRow | null | undefined, now = Date.now()): PlanId {
+  if (!sub) return "free";
+  const active = (sub.status ?? "active") === "active";
+  const notEnded = !sub.end_date || new Date(sub.end_date).getTime() > now;
+  return active && notEnded ? getPlan(sub.plan).id : "free";
+}
+
+/** Whole days until a date (0 on the last day, negative once passed). */
+export function daysUntil(date: string | null | undefined, now = Date.now()): number | null {
+  if (!date) return null;
+  return Math.ceil((new Date(date).getTime() - now) / (24 * 60 * 60 * 1000));
+}
+
+export function formatPlanDate(date: string): string {
+  return new Date(date).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Brunei",
+  });
+}

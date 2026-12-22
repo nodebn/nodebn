@@ -172,6 +172,38 @@ These were put in place after a security review. Keep them when changing the cod
 
   Run the printed SQL in the Supabase SQL Editor. Don't commit or share the private key.
 
+## Plans and expiry
+
+Plan prices, limits and features live in `lib/plans.ts`. The upgrade pages,
+dashboard checks and storefront all read from it.
+
+A paid plan counts while its subscription is `active` and its `end_date` is
+empty (no expiry) or in the future. Otherwise the store is treated as
+**Free**: NodeBN branding comes back and Free limits apply, but the store
+keeps taking orders.
+
+**Activate or renew a plan** (after confirming the seller's bank transfer):
+run this in the Supabase **SQL Editor**.
+
+```sql
+select * from activate_plan('seller@example.com', 'starter', 1);       -- 1 month
+select * from activate_plan('seller@example.com', 'professional', 12); -- 1 year
+select * from activate_plan('seller@example.com', 'free', 0);          -- back to Free
+```
+
+Renewing the same plan before it ends adds the months to the current end date,
+and it resets the reminders.
+
+**Daily check:** `/api/cron/plans` runs every day at 00:15 UTC (08:15 in
+Brunei), set up in `vercel.json`. It sends each seller a dashboard
+notification, a phone alert and an email:
+- 7 days before the end date
+- 1 day before
+- when the plan ends (the subscription becomes `expired`, and the store's pages are refreshed)
+
+Each message is sent once. Running the job again sends nothing new. If
+`CRON_SECRET` is set in Vercel, only Vercel's scheduler can run the job.
+
 ## App install (PWA)
 
 - `public/manifest.json` is NodeBN's own app, which opens the dashboard.
