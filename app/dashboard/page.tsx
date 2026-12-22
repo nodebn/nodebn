@@ -61,6 +61,7 @@ export default async function DashboardPage() {
   let promos: DashboardPromo[] = [];
   let payments: DashboardPayment[] = [];
   let productsCount = 0;
+  let ordersCount = 0;
 
   if (store) {
     // Everything below only needs the store: load it all at the same time.
@@ -91,6 +92,7 @@ export default async function DashboardPage() {
       { data: servRows },
       { data: promoRows },
       { data: paymentRows },
+      { count: orderCount },
     ] = await Promise.all([
       productsWithVariants,
       // Total count for plan limits
@@ -116,9 +118,12 @@ export default async function DashboardPage() {
         .select("id, store_id, bank_name, account_number, account_holder, is_active")
         .eq("store_id", store.id)
         .order("created_at", { ascending: false }),
+      // Only the number, for the "Get your first order" checklist.
+      supabase.from("orders").select("id", { count: "exact", head: true }).eq("store_id", store.id),
     ]);
 
     productsCount = count || 0;
+    ordersCount = orderCount || 0;
 
     const variantsMap: Record<string, DashboardProduct["product_variants"]> = {};
     variantsData.forEach((v) => {
@@ -197,6 +202,7 @@ export default async function DashboardPage() {
       payments={payments}
       subscription={subscription}
       productsCount={productsCount}
+      ordersCount={ordersCount}
     />
   );
 }
