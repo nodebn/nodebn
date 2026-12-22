@@ -40,10 +40,11 @@ interface Order {
   whatsapp_message: string;
   created_at: string;
   updated_at: string;
+  archived_at?: string | null;
   order_items: OrderItem[];
 }
 
-type FilterType = 'all' | 'unpaid' | 'to_deliver' | 'completed';
+type FilterType = 'all' | 'unpaid' | 'to_deliver' | 'completed' | 'archived';
 
 interface OrderManagerProps {
   storeId: string;
@@ -120,8 +121,69 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
     setCurrentPage(1); // Reset to first page on sort
   };
 
+  // All order changes go through the server, which checks ownership, returns
+  // or re-takes stock, and notifies shoppers who asked for updates.
+  const runOrderAction = async (
+    action: 'status' | 'archive' | 'unarchive' | 'delete',
+    orderIds: string[],
+    status?: Order['status'],
+  ): Promise<{ id: string; ok: boolean; error?: string }[]> => {
+    try {
+      const res = await fetch('/api/orders/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, orderIds, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return Array.isArray(data.results)
+        ? data.results
+        : orderIds.map(id => ({ id, ok: false, error: data.error || 'Failed' }));
+    } catch {
+      return orderIds.map(id => ({ id, ok: false, error: 'No connection. Please try again.' }));
+    }
+  };
+
+  const reportFailures = (results: { id: string; ok: boolean; error?: string }[]) => {
+    const failed = results.filter(r => !r.ok);
+    if (failed.length === 0) return;
+    const lines = failed.slice(0, 5).map(r => `#${r.id.slice(-8).toUpperCase()}: ${r.error}`);
+    alert(`${failed.length} order(s) could not be updated:\n${lines.join('\n')}`);
+  };
+
+  const confirmCancel = (count: number) =>
+    window.confirm(
+      `Cancel ${count} order${count > 1 ? 's' : ''}?\n\nItems go back into stock, and shoppers who turned on order updates will be told it was cancelled.`,
+    );
+
   const bulkUpdateStatus = async (status: Order['status']) => {
-    await Promise.all(selectedOrders.map(id => updateOrderStatus(id, status)));
+    if (status === 'cancelled' && !confirmCancel(selectedOrders.length)) return;
+    const results = await runOrderAction('status', selectedOrders, status);
+    const okIds = new Set(results.filter(r => r.ok).map(r => r.id));
+    const now = new Date().toISOString();
+    setOrders(prev => prev.map(o => (okIds.has(o.id) ? { ...o, status, updated_at: now } : o)));
+    reportFailures(results);
+    setSelectedOrders([]);
+  };
+
+  const bulkArchive = async (archive: boolean) => {
+    const results = await runOrderAction(archive ? 'archive' : 'unarchive', selectedOrders);
+    const okIds = new Set(results.filter(r => r.ok).map(r => r.id));
+    const now = new Date().toISOString();
+    setOrders(prev => prev.map(o => (okIds.has(o.id) ? { ...o, archived_at: archive ? now : null } : o)));
+    reportFailures(results);
+    setSelectedOrders([]);
+  };
+
+  const bulkDelete = async () => {
+    const count = selectedOrders.length;
+    const ok = window.confirm(
+      `Delete ${count} archived order${count > 1 ? 's' : ''} permanently?\n\nThis can't be undone. Items still taken from stock go back into stock. Use this for test orders.`,
+    );
+    if (!ok) return;
+    const results = await runOrderAction('delete', selectedOrders);
+    const okIds = new Set(results.filter(r => r.ok).map(r => r.id));
+    setOrders(prev => prev.filter(o => !okIds.has(o.id)));
+    reportFailures(results);
     setSelectedOrders([]);
   };
 
@@ -131,6 +193,11 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
   useEffect(() => {
     setCurrentPage(1);
   }, [activeFilter, searchQuery, dateFrom, dateTo]);
+
+  // Switching tabs clears the selection, so actions never hit orders you can't see.
+  useEffect(() => {
+    setSelectedOrders([]);
+  }, [activeFilter]);
 
   // Fetch orders
   const fetchOrders = useCallback(async () => {
@@ -171,10 +238,14 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
   // Filter and sort orders
   const filteredAndSortedOrders = useMemo(() => {
     let filtered = orders.filter(order => {
+      // Archived orders only show in the Archived tab
+      if (activeFilter === 'archived') return !!order.archived_at;
+      if (order.archived_at) return false;
       // Status filter
       switch (activeFilter) {
         case 'unpaid':
-          return order.status === 'pending';
+          // New orders are saved as 'completed' and shown as Pending
+          return order.status === 'pending' || order.status === 'completed';
         case 'to_deliver':
           return order.status === 'paid';
         case 'completed':
@@ -278,38 +349,13 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
 
   // Manual status update for tracking purposes
   const updateOrderStatus = async (orderId: string, uiStatus: Order['status']) => {
-    // Store UI status directly in database (dashboard overrides inventory logic)
-    const databaseStatus: string = uiStatus;
-
-    try {
-      const { error } = await supabase
-        .from('orders')
-        .update({
-          status: databaseStatus,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', orderId);
-
-      if (error) throw error;
-
-      // Update local state with UI status
-      setOrders(prev => {
-        const updated = prev.map(order =>
-          order.id === orderId
-            ? { ...order, status: uiStatus, updated_at: new Date().toISOString() }
-            : order
-        );
-        console.log('✅ Local state updated to:', updated.find(o => o.id === orderId)?.status);
-        return updated;
-      });
-
-      console.log('✅ Order status updated:', { orderId, uiStatus, databaseStatus });
-
-      // Notify the shopper's phone, if they asked for order updates.
-      fetch(`/api/orders/${orderId}/notify`, { method: 'POST' }).catch(() => {});
-    } catch (error) {
-      console.error('❌ Error updating order status:', error);
-      alert('Failed to update order status');
+    if (uiStatus === 'cancelled' && !confirmCancel(1)) return;
+    const [result] = await runOrderAction('status', [orderId], uiStatus);
+    if (result?.ok) {
+      const now = new Date().toISOString();
+      setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: uiStatus, updated_at: now } : o)));
+    } else {
+      alert(`Failed to update order status${result?.error ? `: ${result.error}` : ''}`);
     }
   };
 
@@ -374,10 +420,11 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="flex gap-1 p-1 bg-muted rounded-lg">
           {[
-            { key: 'all', label: 'All', count: orders.length },
-            { key: 'unpaid', label: 'Unpaid', count: orders.filter(o => o.status === 'pending').length },
-            { key: 'to_deliver', label: 'To Deliver', count: orders.filter(o => o.status === 'paid').length },
-            { key: 'completed', label: 'Completed', count: orders.filter(o => o.status === 'fulfilled').length },
+            { key: 'all', label: 'All', count: orders.filter(o => !o.archived_at).length },
+            { key: 'unpaid', label: 'Unpaid', count: orders.filter(o => !o.archived_at && (o.status === 'pending' || o.status === 'completed')).length },
+            { key: 'to_deliver', label: 'To Deliver', count: orders.filter(o => !o.archived_at && o.status === 'paid').length },
+            { key: 'completed', label: 'Completed', count: orders.filter(o => !o.archived_at && o.status === 'fulfilled').length },
+            { key: 'archived', label: 'Archived', count: orders.filter(o => !!o.archived_at).length },
           ].map(({ key, label, count }) => (
             <button
               key={key}
@@ -426,17 +473,33 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
 
       {/* Bulk Actions */}
       {selectedOrders.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          <Button size="sm" className="flex-1 min-w-0 sm:flex-none" onClick={() => bulkUpdateStatus('paid')}>
-            Mark as Paid ({selectedOrders.length})
-          </Button>
-          <Button size="sm" className="flex-1 min-w-0 sm:flex-none" onClick={() => bulkUpdateStatus('fulfilled')}>
-            Mark as Delivered ({selectedOrders.length})
-          </Button>
-          <Button size="sm" variant="destructive" className="flex-1 min-w-0 sm:flex-none" onClick={() => bulkUpdateStatus('cancelled')}>
-            Archive ({selectedOrders.length})
-          </Button>
-          <Button size="sm" variant="outline" className="flex-1 min-w-0 sm:flex-none" onClick={() => setSelectedOrders([])}>
+        <div className="grid grid-cols-2 gap-2 mb-4 sm:flex sm:flex-wrap">
+          {activeFilter === 'archived' ? (
+            <>
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => bulkArchive(false)}>
+                Restore ({selectedOrders.length})
+              </Button>
+              <Button size="sm" variant="destructive" className="w-full sm:w-auto" onClick={bulkDelete}>
+                Delete permanently ({selectedOrders.length})
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => bulkUpdateStatus('paid')}>
+                Mark as Paid ({selectedOrders.length})
+              </Button>
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => bulkUpdateStatus('fulfilled')}>
+                Mark as Delivered ({selectedOrders.length})
+              </Button>
+              <Button size="sm" variant="destructive" className="w-full sm:w-auto" onClick={() => bulkUpdateStatus('cancelled')}>
+                Cancel ({selectedOrders.length})
+              </Button>
+              <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => bulkArchive(true)}>
+                Archive ({selectedOrders.length})
+              </Button>
+            </>
+          )}
+          <Button size="sm" variant="outline" className="col-span-2 w-full sm:w-auto" onClick={() => setSelectedOrders([])}>
             Clear Selection
           </Button>
         </div>
