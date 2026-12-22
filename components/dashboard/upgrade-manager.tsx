@@ -212,7 +212,7 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
                 <Row label="Reference" value={reference} copy="reference" mono />
               </div>
               <p className="text-xs text-muted-foreground">
-                Put the reference in the transfer&apos;s description so we can match your payment to your store.
+                Put the reference in the transfer&apos;s remark so we can match your payment to your store.
               </p>
               <Button className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]" asChild>
                 <a href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noopener noreferrer">
@@ -238,7 +238,7 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
               <li>Choose a plan above to see the amount.</li>
               <li>
                 Transfer to <strong>{BANK_DETAILS.bank} {BANK_DETAILS.accountNumber}</strong> ({BANK_DETAILS.accountHolder}),
-                with the reference <strong className="font-mono">{reference}</strong>.
+                with <strong className="font-mono">{reference}</strong> in the remark.
               </li>
               <li>Send the receipt on WhatsApp to +{SUPPORT_WHATSAPP}. Your plan is usually activated within 24 hours.</li>
             </ol>
