@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 // Admin client with no login cookie, so these queries always run with
 // service-role permissions, even when the visitor is logged in.
 import { getServerSupabase } from '@/lib/supabase/public';
@@ -227,9 +228,12 @@ export async function POST(request: NextRequest) {
     try {
       const { data: store } = await supabase
         .from('stores')
-        .select('owner_id, name')
+        .select('owner_id, name, slug')
         .eq('id', storeId)
         .single();
+
+      // Stock changed: refresh this store's cached pages.
+      if (store?.slug) revalidatePath(`/${store.slug}`, 'layout');
 
       if (store?.owner_id) {
         await supabase.from('notifications').insert({

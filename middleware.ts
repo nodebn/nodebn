@@ -1,36 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { storeSlugExists } from "@/lib/stores";
-
-const RESERVED_FIRST_SEGMENTS = new Set([
-  "api",
-  "_next",
-  "not-found",
-  "favicon.ico",
-  "manifest.json",
-  "sw.js",
-  "offline.html",
-  "icons",
-  "robots.txt",
-  "dashboard",
-  "login",
-  "auth",
-  "seller-register",
-  "verify-seller",
-  "upgrade",
-  "forgot-password",
-  "reset-password",
-  "complete-invitation",
-  "legal",
-  "privacy-policy",
-  "refund-policy",
-]);
-
+// Only seller and account pages run this middleware; storefront pages skip it.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/dashboard/:path*",
+    "/login/:path*",
+    "/upgrade/:path*",
+    "/complete-invitation/:path*",
+    "/reset-password/:path*",
+    "/forgot-password/:path*",
+    "/verify-seller/:path*",
+    "/seller-register/:path*",
+    "/auth/:path*",
   ],
 };
 
@@ -49,7 +31,29 @@ function copyAuthCookies(from: NextResponse, to: NextResponse) {
   return to;
 }
 
+// Pages that need to know who is logged in (and keep the login fresh).
+// Storefront pages don't, so they skip this and start loading straight away.
+const AUTH_PREFIXES = [
+  "/dashboard",
+  "/login",
+  "/upgrade",
+  "/complete-invitation",
+  "/reset-password",
+  "/forgot-password",
+  "/verify-seller",
+  "/seller-register",
+  "/auth",
+];
+
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const needsAuth = AUTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (!needsAuth) {
+    // Storefront and other public pages. Unknown store names show the store
+    // page's own "not found" screen.
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -81,8 +85,6 @@ export async function middleware(request: NextRequest) {
     user = u;
   }
 
-  const { pathname } = request.nextUrl;
-
   if (pathname.startsWith("/dashboard") && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -95,33 +97,6 @@ export async function middleware(request: NextRequest) {
       supabaseResponse,
       NextResponse.redirect(new URL("/dashboard", request.url)),
     );
-  }
-
-  if (pathname === "/") {
-    return supabaseResponse;
-  }
-
-  const segments = pathname.split("/").filter(Boolean);
-  const first = segments[0];
-  if (!first || RESERVED_FIRST_SEGMENTS.has(first)) {
-    return supabaseResponse;
-  }
-
-  if (!url || !key) {
-    console.error(
-      "[middleware] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY",
-    );
-    return supabaseResponse;
-  }
-
-  const supabaseAnon = createClient(url, key);
-  const exists = await storeSlugExists(supabaseAnon, first);
-
-  if (!exists) {
-    const notFoundUrl = request.nextUrl.clone();
-    notFoundUrl.pathname = "/not-found";
-    const rewrite = NextResponse.rewrite(notFoundUrl);
-    return copyAuthCookies(supabaseResponse, rewrite);
   }
 
   return supabaseResponse;

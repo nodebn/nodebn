@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from 'next/image';
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -81,6 +81,21 @@ export function ProductGrid({
 }: ProductGridProps) {
   const { items, addItem } = useCart();
   const router = useRouter();
+
+  // Load product pages before they're tapped, like big online shops do:
+  // the first few once the page is idle, any other the moment it's touched.
+  const prefetchProduct = (productSlug: string) => router.prefetch(`/${storeSlug}/${productSlug}`);
+  useEffect(() => {
+    const first = products.slice(0, 8);
+    const run = () => first.forEach((p) => router.prefetch(`/${storeSlug}/${p.slug}`));
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(run);
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(run, 1500);
+    return () => clearTimeout(t);
+  }, [products, router, storeSlug]);
 
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -231,6 +246,8 @@ export function ProductGrid({
                         "hover:shadow-lg hover:shadow-black/[0.08] dark:hover:shadow-black/40",
                       )}
                       onClick={() => router.push(`/${storeSlug}/${product.slug}`)}
+                      onPointerEnter={() => prefetchProduct(product.slug)}
+                      onTouchStart={() => prefetchProduct(product.slug)}
                     >
                       <div className="relative">
                         <div
@@ -379,6 +396,8 @@ export function ProductGrid({
                 )}
                 style={{ contain: 'layout' }}
                 onClick={() => router.push(`/${storeSlug}/${product.slug}`)}
+                      onPointerEnter={() => prefetchProduct(product.slug)}
+                      onTouchStart={() => prefetchProduct(product.slug)}
               >
                  <CardHeader className="p-0">
                    <AspectRatio ratio={1}>

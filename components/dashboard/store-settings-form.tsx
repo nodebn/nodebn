@@ -117,6 +117,8 @@ const StoreSettingsForm = memo(function StoreSettingsForm({ store, ownerId }: Pr
       return;
     }
     setSaved(true);
+    // Show the new name, logo and WhatsApp number on the storefront right away.
+    await fetch(`/api/revalidate?slug=${encodeURIComponent(slug.trim())}`, { method: "POST" }).catch(() => {});
     router.push("?tab=settings");
     router.refresh();
   }
