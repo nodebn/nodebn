@@ -1,7 +1,7 @@
 "use client";
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
-import { formatLimit, getPlan, planLimits } from "@/lib/plans";
+import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, planLimits } from "@/lib/plans";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -51,7 +51,7 @@ type Props = {
   services: DashboardService[];
   promos: DashboardPromo[];
   payments: DashboardPayment[];
-  subscription: { plan: string; status: string };
+  subscription: { plan: string; status: string; end_date?: string | null; paid_plan?: string };
   productsCount: number;
 };
 
@@ -138,15 +138,22 @@ function DashboardClientComponent({
     const fetchSubscription = async () => {
       const { data: subRow } = await supabase
         .from("subscriptions")
-        .select("plan, status")
+        .select("plan, status, end_date")
         .eq("user_id", userId)
         .maybeSingle();
 
       if (subRow) {
+        // An expired or ended paid plan counts as Free.
+        const next = {
+          plan: effectivePlanId(subRow),
+          status: subRow.status as string,
+          end_date: (subRow.end_date as string | null) ?? null,
+          paid_plan: subRow.plan as string,
+        };
         setClientSubscription((prev) =>
-          prev && prev.plan === subRow.plan && prev.status === subRow.status
+          prev && prev.plan === next.plan && prev.status === next.status && prev.end_date === next.end_date
             ? prev
-            : { plan: subRow.plan, status: subRow.status },
+            : next,
         );
       }
     };
@@ -284,6 +291,45 @@ function DashboardClientComponent({
 
   return (
     <div className="space-y-6">
+      {(() => {
+        // Renewal notices: last 7 days of a paid plan, or a paid plan that has ended.
+        const sub = clientSubscription;
+        if (!sub) return null;
+        const paidName = getPlan(sub.paid_plan).name;
+        const left = daysUntil(sub.end_date);
+        if (sub.plan !== 'free' && sub.end_date && left !== null && left <= 7) {
+          return (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
+              <h3 className="font-semibold text-amber-900 dark:text-amber-100">
+                Your {paidName} plan ends {left <= 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days`} ({formatPlanDate(sub.end_date)})
+              </h3>
+              <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
+                Renew to keep your higher limits and no &ldquo;Powered by NodeBN&rdquo; branding. Your store keeps taking orders either way.
+              </p>
+              <Button size="sm" className="mt-3" asChild>
+                <a href="/dashboard?tab=upgrade">Renew plan</a>
+              </Button>
+            </div>
+          );
+        }
+        if (sub.plan === 'free' && sub.paid_plan && sub.paid_plan !== 'free') {
+          return (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
+              <h3 className="font-semibold">
+                Your {paidName} plan has ended{sub.end_date ? ` (${formatPlanDate(sub.end_date)})` : ''}
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your store is on the Free plan now and still takes orders. Renew to get your {paidName} features back.
+              </p>
+              <Button size="sm" className="mt-3" asChild>
+                <a href="/dashboard?tab=upgrade">Renew plan</a>
+              </Button>
+            </div>
+          );
+        }
+        return null;
+      })()}
+
       {clientSubscription && hasExceededLimits && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 dark:bg-amber-950 dark:border-amber-800">
           <div className="flex items-start gap-3">
@@ -412,8 +458,11 @@ function DashboardClientComponent({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
             <p className="text-sm text-muted-foreground">
               Plan: <span className="font-medium text-foreground">
-                {clientSubscription.plan.charAt(0).toUpperCase() + clientSubscription.plan.slice(1)}
+                {getPlan(clientSubscription.plan).name}
               </span>
+              {clientSubscription.plan !== 'free' && clientSubscription.end_date ? (
+                <span className="text-muted-foreground"> · until {formatPlanDate(clientSubscription.end_date)}</span>
+              ) : null}
               <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
                 clientSubscription.status === 'active'
                   ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'

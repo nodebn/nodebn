@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { getServerSupabase } from "@/lib/supabase/public";
 import { BRAND_NAME } from "@/lib/brand";
-import { showsBranding } from "@/lib/plans";
+import { effectivePlanId, showsBranding } from "@/lib/plans";
 
 /**
  * The store owner's current plan. Cached per request, so page metadata and
@@ -12,12 +12,13 @@ export const getStorePlan = cache(async (ownerId: string | null | undefined) => 
   if (!ownerId) return { plan: "free", status: "active" };
   const { data } = await getServerSupabase()
     .from("subscriptions")
-    .select("plan, status, updated_at")
+    .select("plan, status, end_date, updated_at")
     .eq("user_id", ownerId)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return data ? { plan: data.plan as string, status: data.status as string } : { plan: "free", status: "active" };
+  // Expired or ended paid plans count as Free.
+  return data ? { plan: effectivePlanId(data), status: data.status as string } : { plan: "free", status: "active" };
 });
 
 /**
