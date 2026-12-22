@@ -616,7 +616,7 @@ const SummaryCard = memo(function SummaryCard({
   );
 });
 
-export const Checkout = memo(function Checkout({
+const CheckoutInner = memo(function Checkout({
   storeId,
   storeName,
   ownerId,
@@ -627,7 +627,7 @@ export const Checkout = memo(function Checkout({
   // Add error state for better error handling
   const [checkoutError] = useState<string | null>(null);
 
-  const { items, storeId: cartStoreId, setQuantity } = useCart();
+  const { items, storeId: cartStoreId, setQuantity, clearCart } = useCart();
   const [services, setServices] = useState<Service[]>([]);
   const [promos, setPromos] = useState<Promo[]>([]);
   const [payments, setPayments] = useState<PaymentMethod[]>([]);
@@ -970,6 +970,9 @@ export const Checkout = memo(function Checkout({
       } : undefined);
       if (waUrl && data.orderId) {
         setPlacedOrder({ orderId: data.orderId, whatsappUrl: waUrl });
+        // The order is saved and its WhatsApp message is ready: empty the cart
+        // so coming back from WhatsApp can't place the same order twice.
+        clearCart();
       }
     } catch (err) {
       console.error('Checkout error:', err);
@@ -1190,3 +1193,12 @@ export const Checkout = memo(function Checkout({
     </ErrorBoundary>
   );
 });
+
+/**
+ * Exported as a plain component (not the memo object) so a soft page refresh
+ * (router.refresh) keeps the checkout's state: typed name, WhatsApp number,
+ * chosen service and payment. A memo export was being rebuilt on refresh.
+ */
+export function Checkout(props: CheckoutProps) {
+  return <CheckoutInner {...props} />;
+}

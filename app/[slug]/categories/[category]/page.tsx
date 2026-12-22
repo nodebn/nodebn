@@ -11,6 +11,7 @@ import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
 import { storeAppMetadata } from "@/lib/store-icons";
+import { QuietRefresh } from "@/components/storefront/quiet-refresh";
 
 type PageProps = {
   params: { slug: string; category: string };
@@ -279,6 +280,7 @@ export default async function CategoryPage({ params }: PageProps) {
         </div>
       </main>
       <FloatingCart storeId={store.id} />
+      <QuietRefresh />
       <footer className="border-t border-black/[0.06] bg-white/40 py-6 text-center text-xs text-muted-foreground backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-950/40">
         Powered by{" "}
         <span className="font-semibold text-foreground">{BRAND_NAME}</span>
