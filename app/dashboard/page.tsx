@@ -17,49 +17,33 @@ export default async function DashboardPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-
-
   if (!user) {
     redirect("/login");
   }
 
-  const { data: storeRow, error: storeError } = await supabase
-    .from("stores")
-    .select(
-      "id, name, slug, whatsapp_number, description, logo_url, is_active, plan",
-    )
-    .eq("owner_id", user.id)
-    .maybeSingle();
-
-  console.log('Dashboard store check:', {
-    userId: user.id,
-    userEmail: user.email,
-    storeFound: !!storeRow,
-    storeError: storeError?.message,
-    storeErrorCode: storeError?.code,
-    storeData: storeRow ? { id: storeRow.id, name: storeRow.name, slug: storeRow.slug } : null
-  });
-
-  // Additional debug: check if any stores exist for this user
-  if (!storeRow && !storeError) {
-    const { data: allUserStores } = await supabase
+  // The store and the seller's plan only need the user, so load them together.
+  const [{ data: storeRow, error: storeError }, { data: subData, error: subError }] = await Promise.all([
+    supabase
       .from("stores")
-      .select("id, name, slug, owner_id")
-      .eq("owner_id", user.id);
+      .select("id, name, slug, whatsapp_number, description, logo_url, is_active, plan")
+      .eq("owner_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("subscriptions")
+      .select("plan, status, updated_at")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
-    console.log('All stores for user:', allUserStores);
+  if (storeError) console.error("Dashboard store error:", storeError.message);
+  if (subError) console.error("Dashboard subscription error:", subError.message);
 
-    // Also check auth user details
-    console.log('Auth user details:', {
-      id: user.id,
-      email: user.email,
-      created_at: user.created_at,
-      last_sign_in_at: user.last_sign_in_at
-    });
-  }
+  // The seller's real plan (store.plan defaults to 'free')
+  const subscription = subData ? { plan: subData.plan, status: subData.status } : { plan: "free", status: "active" };
 
   const store = storeRow as DashboardStore | null;
-
   let products: DashboardProduct[] = [];
   let categories: DashboardCategory[] = [];
   let services: DashboardService[] = [];
@@ -67,56 +51,71 @@ export default async function DashboardPage() {
   let payments: DashboardPayment[] = [];
   let productsCount = 0;
 
-  // Fetch user's actual subscription (not store.plan which defaults to 'free')
-  let subscription = { plan: 'free', status: 'active' };
-  if (user) {
-    try {
-      const { data: subData, error: subError } = await supabase
-        .from('subscriptions')
-        .select('plan, status, updated_at')
-        .eq('user_id', user.id)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .single();
-
-      if (subData && !subError) {
-        subscription = { plan: subData.plan, status: subData.status };
-      }
-    } catch (error) {
-      console.error('Error fetching subscription:', error);
-      // Keep default free plan
-    }
-  }
   if (store) {
-  const { data: rows } = await supabase
-    .from("products")
-    .select("*, product_images ( id, url, sort_order, variant_id ), categories ( name ), sort_order, created_at")
-    .eq("store_id", store.id)
-    .order("sort_order", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: false })
-    .limit(100); // Limit for dashboard performance
+    // Everything below only needs the store: load it all at the same time.
+    const productsQuery = supabase
+      .from("products")
+      .select("*, product_images ( id, url, sort_order, variant_id ), categories ( name ), sort_order, created_at")
+      .eq("store_id", store.id)
+      .order("sort_order", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(100); // Limit for dashboard performance
 
-  // Get total count for plan limits
-  const { count } = await supabase
-    .from("products")
-    .select("*", { count: 'exact', head: true })
-    .eq("store_id", store.id);
-  productsCount = count || 0;
+    // Product options need the product ids, so they follow the products query.
+    const productsWithVariants = productsQuery.then(async ({ data: rows }) => {
+      const productIds = (rows ?? []).map((r) => r.id);
+      if (productIds.length === 0) return { rows: rows ?? [], variantsData: [] };
+      const { data: variantsData } = await supabase
+        .from("product_variants")
+        .select("id, product_id, name, price_cents, stock_quantity, is_active")
+        .in("product_id", productIds)
+        .eq("is_active", true);
+      return { rows: rows ?? [], variantsData: variantsData ?? [] };
+    });
 
-    const productIds = (rows ?? []).map(r => r.id);
-    const { data: variantsData } = await supabase
-      .from("product_variants")
-      .select("id, product_id, name, price_cents, stock_quantity, is_active")
-      .in("product_id", productIds)
-      .eq("is_active", true);
+    const [
+      { rows, variantsData },
+      { count },
+      { data: catRows },
+      { data: servRows },
+      { data: promoRows },
+      { data: paymentRows },
+    ] = await Promise.all([
+      productsWithVariants,
+      // Total count for plan limits
+      supabase.from("products").select("*", { count: "exact", head: true }).eq("store_id", store.id),
+      supabase
+        .from("categories")
+        .select("id, store_id, name, sort_order")
+        .eq("store_id", store.id)
+        .order("sort_order", { ascending: true })
+        .order("name", { ascending: true }),
+      supabase
+        .from("services")
+        .select("id, store_id, name, description, fee_cents, is_active")
+        .eq("store_id", store.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("promo_codes")
+        .select("id, store_id, code, discount_type, value, is_active")
+        .eq("store_id", store.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("payments")
+        .select("id, store_id, bank_name, account_number, account_holder, is_active")
+        .eq("store_id", store.id)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    productsCount = count || 0;
 
     const variantsMap: Record<string, DashboardProduct["product_variants"]> = {};
-    (variantsData ?? []).forEach(v => {
+    variantsData.forEach((v) => {
       if (!variantsMap[v.product_id]) variantsMap[v.product_id] = [];
       variantsMap[v.product_id].push(v as DashboardProduct["product_variants"][0]);
     });
 
-    products = (rows ?? []).map((row) => ({
+    products = rows.map((row) => ({
       id: row.id as string,
       store_id: row.store_id as string,
       name: row.name as string,
@@ -139,25 +138,12 @@ export default async function DashboardPage() {
       product_variants: variantsMap[row.id] || [],
     }));
 
-    const { data: catRows } = await supabase
-      .from("categories")
-      .select("id, store_id, name, sort_order")
-      .eq("store_id", store.id)
-      .order("sort_order", { ascending: true })
-      .order("name", { ascending: true });
-
     categories = (catRows ?? []).map((row) => ({
       id: row.id as string,
       store_id: row.store_id as string,
       name: row.name as string,
       sort_order: (row.sort_order as number) || 0,
     }));
-
-    const { data: servRows } = await supabase
-      .from("services")
-      .select("id, store_id, name, description, fee_cents, is_active")
-      .eq("store_id", store.id)
-      .order("created_at", { ascending: false });
 
     services = (servRows ?? []).map((row) => ({
       id: row.id as string,
@@ -168,12 +154,6 @@ export default async function DashboardPage() {
       is_active: Boolean(row.is_active),
     }));
 
-    const { data: promoRows } = await supabase
-      .from("promo_codes")
-      .select("id, store_id, code, discount_type, value, is_active")
-      .eq("store_id", store.id)
-      .order("created_at", { ascending: false });
-
     promos = (promoRows ?? []).map((row) => ({
       id: row.id as string,
       store_id: row.store_id as string,
@@ -183,12 +163,6 @@ export default async function DashboardPage() {
       is_active: Boolean(row.is_active),
     }));
 
-      const { data: paymentRows } = await supabase
-      .from("payments")
-      .select("id, store_id, bank_name, account_number, account_holder, is_active")
-      .eq("store_id", store.id)
-      .order("created_at", { ascending: false });
-
     payments = (paymentRows ?? []).map((row) => ({
       id: row.id as string,
       store_id: row.store_id as string,
@@ -197,10 +171,6 @@ export default async function DashboardPage() {
       account_holder: row.account_holder as string,
       is_active: Boolean(row.is_active),
     }));
-
-
-
-
   }
 
   return (

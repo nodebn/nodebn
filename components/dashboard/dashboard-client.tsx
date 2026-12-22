@@ -2,7 +2,7 @@
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, memo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
 import { BRAND_NAME } from "@/lib/brand";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
@@ -123,10 +123,17 @@ function DashboardClientComponent({
 
 
 
+  // Latest plan flag for the live-order handler below, without re-running it.
+  const isPaidRef = useRef(isPaid);
+  isPaidRef.current = isPaid;
+
+  // Load the plan and recent notifications once, and keep one live connection
+  // for new orders. This used to depend on clientSubscription, which it also
+  // set, so it re-ran in a loop: about 6 requests a second while the
+  // dashboard was open, and the live connection was rebuilt each time.
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
 
-    // Fetch subscription client-side to ensure fresh data
     const fetchSubscription = async () => {
       const { data: subRow } = await supabase
         .from("subscriptions")
@@ -135,7 +142,11 @@ function DashboardClientComponent({
         .maybeSingle();
 
       if (subRow) {
-        setClientSubscription({ plan: subRow.plan, status: subRow.status });
+        setClientSubscription((prev) =>
+          prev && prev.plan === subRow.plan && prev.status === subRow.status
+            ? prev
+            : { plan: subRow.plan, status: subRow.status },
+        );
       }
     };
 
@@ -150,19 +161,21 @@ function DashboardClientComponent({
       setUnreadCount((data || []).filter(n => !n.read).length);
     };
 
+    // Re-check the plan when the seller comes back (they may have just paid),
+    // at most once a minute.
+    let lastCheck = Date.now();
     const handleFocus = () => {
-      // Re-fetch subscription when window gains focus (user might have completed payment)
+      if (Date.now() - lastCheck < 60_000) return;
+      lastCheck = Date.now();
       fetchSubscription();
     };
 
     fetchSubscription();
     fetchNotifications();
 
-
-
-    // Subscribe to notifications
+    // Live notifications for new orders
     const notificationChannel = supabase
-      .channel('notifications')
+      .channel(`notifications-${userId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` }, (payload: any) => {
         setNotifications(prev => [payload.new, ...prev]);
         setUnreadCount(prev => prev + 1);
@@ -188,9 +201,18 @@ function DashboardClientComponent({
           oscillator.stop(audioContext.currentTime + 1.2); // 1.2s duration
         }).catch(err => console.warn('Audio on arrival failed:', err));
 
-        // Web push for paid users
-        if (isPaid && Notification.permission === 'granted') {
-          new Notification(payload.new.title, { body: payload.new.message, icon: '/logo.png' });
+        // Desktop notification while the dashboard is open, unless this device
+        // already gets push order alerts (which would show the same order twice).
+        if (isPaidRef.current && 'Notification' in window && Notification.permission === 'granted') {
+          const show = () => new Notification(payload.new.title, { body: payload.new.message, icon: '/icons/icon-192.png' });
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration()
+              .then(reg => reg?.pushManager.getSubscription())
+              .then(sub => { if (!sub) show(); })
+              .catch(show);
+          } else {
+            show();
+          }
         }
       })
       .subscribe();
@@ -201,7 +223,7 @@ function DashboardClientComponent({
       window.removeEventListener('focus', handleFocus);
       supabase.removeChannel(notificationChannel);
     };
-  }, [userId, clientSubscription, serverSubscription]);
+  }, [userId]);
 
   useEffect(() => {
     // Check if current usage exceeds subscription limits
@@ -212,11 +234,11 @@ function DashboardClientComponent({
 
       // Fetch current counts
       const [productsRes, servicesRes, promosRes, categoriesRes, paymentsRes] = await Promise.all([
-        supabase.from('products').select('id', { count: 'exact' }).eq('store_id', store.id),
-        supabase.from('services').select('id', { count: 'exact' }).eq('store_id', store.id),
-        supabase.from('promo_codes').select('id', { count: 'exact' }).eq('store_id', store.id),
-        supabase.from('categories').select('id', { count: 'exact' }).eq('store_id', store.id),
-        supabase.from('payments').select('id', { count: 'exact' }).eq('store_id', store.id),
+        supabase.from('products').select('id', { count: 'exact', head: true }).eq('store_id', store.id),
+        supabase.from('services').select('id', { count: 'exact', head: true }).eq('store_id', store.id),
+        supabase.from('promo_codes').select('id', { count: 'exact', head: true }).eq('store_id', store.id),
+        supabase.from('categories').select('id', { count: 'exact', head: true }).eq('store_id', store.id),
+        supabase.from('payments').select('id', { count: 'exact', head: true }).eq('store_id', store.id),
       ]);
 
       setCounts({
@@ -632,4 +654,13 @@ function DashboardClientComponent({
   );
 }
 
-export const DashboardClient = memo(DashboardClientComponent);
+const DashboardClientMemo = memo(DashboardClientComponent);
+
+/**
+ * Exported as a plain component (not the memo object) so router.refresh()
+ * after a save keeps the dashboard's state (open tab, forms, scroll) instead
+ * of rebuilding the whole dashboard.
+ */
+export function DashboardClient(props: Props) {
+  return <DashboardClientMemo {...props} />;
+}
