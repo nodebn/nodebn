@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Copy, Download, Loader2, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Loader2, Share2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OCCASIONS, POSTER_LABELS, POSTER_STYLES, cleanLabel } from "@/lib/poster/options";
 
@@ -78,44 +78,46 @@ export function PosterMaker({ store, products, initialProduct, freeLeft: initial
     return new File([blob], `${store.slug}-${style}-poster.jpg`, { type: "image/jpeg" });
   };
 
-  const share = async () => {
+  // The finished poster for the current choices. Made with one tap ("Create
+  // poster"), then shared with a second tap: iPhone Safari only opens the
+  // share menu straight from a tap, not after waiting for the poster.
+  const [ready, setReady] = useState<{ key: string; file: File } | null>(null);
+  const isReady = ready?.key === params.toString();
+
+  const create = async () => {
     setBusy(true);
     try {
       const file = await getPoster();
-      if (!file) return;
-      const data = { files: [file], text: `Order here: ${productUrl}` };
-      if (navigator.canShare?.(data)) {
-        try {
-          await navigator.share(data);
-        } catch {
-          // Share sheet closed.
-        }
-      } else {
-        save(file);
-        setMessage("Your phone can't share images directly here, so the poster was saved instead.");
-      }
+      if (file) setReady({ key: params.toString(), file });
     } finally {
       setBusy(false);
     }
   };
 
-  const save = (file: File) => {
-    const url = URL.createObjectURL(file);
+  const share = () => {
+    if (!ready) return;
+    setMessage(null);
+    const data = { files: [ready.file], text: `Order here: ${productUrl}` };
+    if (!navigator.canShare?.(data)) {
+      setMessage("This browser can't share images. Tap Save image, then post it from your photos.");
+      return;
+    }
+    // No waiting before this line: the share menu must open straight from the tap.
+    navigator.share(data).catch((err: unknown) => {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setMessage("The share menu didn't open. Tap Save image, then post it from your photos.");
+      }
+    });
+  };
+
+  const save = () => {
+    if (!ready) return;
+    const url = URL.createObjectURL(ready.file);
     const a = document.createElement("a");
     a.href = url;
-    a.download = file.name;
+    a.download = ready.file.name;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  };
-
-  const download = async () => {
-    setBusy(true);
-    try {
-      const file = await getPoster();
-      if (file) save(file);
-    } finally {
-      setBusy(false);
-    }
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
   const copyLink = async () => {
@@ -264,25 +266,35 @@ export function PosterMaker({ store, products, initialProduct, freeLeft: initial
           </div>
 
           <div className="mx-auto mt-3 grid max-w-[300px] gap-2 md:max-w-none">
-            <Button size="lg" onClick={share} disabled={busy || loading || outOfFree}>
-              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />} Share to Status / Story
-            </Button>
+            {isReady ? (
+              <>
+                <Button size="lg" onClick={share} className="bg-emerald-600 text-white hover:bg-emerald-700">
+                  <Share2 className="mr-2 h-4 w-4" /> Share to Status / Story
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">Your poster is ready. Change any option to make a new one.</p>
+              </>
+            ) : (
+              <Button size="lg" onClick={create} disabled={busy || loading || outOfFree}>
+                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                {busy ? "Creating poster…" : "Create poster"}
+              </Button>
+            )}
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={download} disabled={busy || loading || outOfFree}>
+              <Button variant="outline" onClick={save} disabled={!isReady}>
                 <Download className="mr-1 h-4 w-4" /> Save image
               </Button>
               <Button variant="outline" onClick={copyLink}>
                 {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />} {copied ? "Copied" : "Copy link"}
               </Button>
             </div>
-            {outOfFree && (
+            {outOfFree && !isReady && (
               <Button variant="secondary" asChild>
                 <Link href="/dashboard?tab=upgrade">Get unlimited posters with Pro</Link>
               </Button>
             )}
             {message && <p className="text-sm text-red-600">{message}</p>}
             <p className="text-xs text-muted-foreground">
-              Instagram: after posting, add a <strong>Link sticker</strong> and paste your link (tap Copy link first). WhatsApp Status includes the link automatically.
+              iPhone: in the share menu, pick WhatsApp or Instagram, or <strong>Save Image</strong> to keep it in Photos. Instagram: add a <strong>Link sticker</strong> and paste your link (tap Copy link first).
             </p>
           </div>
         </div>
