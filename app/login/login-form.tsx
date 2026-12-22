@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { safeNext } from "@/lib/safe-next";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
@@ -22,7 +23,8 @@ import { Label } from "@/components/ui/label";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") ?? "/dashboard";
+  // Only NodeBN pages: "/admin" yes, "https://other.site" or "//other.site" no.
+  const next = safeNext(searchParams.get("next"));
   const authError = searchParams.get("error");
 
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
