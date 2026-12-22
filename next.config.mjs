@@ -3,6 +3,23 @@ const nextConfig = {
   images: {
     domains: ['i.ibb.co', 'ckxmwscmwojfjimhwvij.supabase.co'],
   },
+  async headers() {
+    // Admin pages and actions: never stored by browsers or caches, never shown
+    // inside other sites, address not passed on to other sites, not indexed.
+    const adminHeaders = [
+      { key: "Cache-Control", value: "private, no-store, max-age=0" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+    ];
+    return [
+      { source: "/admin", headers: adminHeaders },
+      { source: "/admin/:path*", headers: adminHeaders },
+      { source: "/api/admin/:path*", headers: adminHeaders },
+    ];
+  },
   webpack: (config, { isServer }) => {
     // Exclude supabase functions from client build
     if (!isServer) {
