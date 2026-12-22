@@ -4,6 +4,7 @@ import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
 import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits } from "@/lib/plans";
 import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
+import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -56,6 +57,7 @@ type Props = {
   subscription: { plan: string; status: string; end_date?: string | null; paid_plan?: string; is_trial?: boolean; free_alerts?: boolean };
   productsCount: number;
   ordersCount?: number;
+  newestOrderAt?: string | null;
 };
 
 
@@ -68,6 +70,7 @@ function DashboardClientComponent({
   categories,
   productsCount,
   ordersCount = 0,
+  newestOrderAt = null,
   services,
   promos,
   payments,
@@ -129,6 +132,7 @@ function DashboardClientComponent({
     categories: number;
     payments: number;
   }>({ products: 0, services: 0, promos: 0, categories: 0, payments: 0 });
+  const [countsLoaded, setCountsLoaded] = useState(false);
 
 
 
@@ -268,6 +272,7 @@ function DashboardClientComponent({
         categories: categoriesRes.count || 0,
         payments: paymentsRes.count || 0,
       });
+      setCountsLoaded(true);
     };
 
     checkLimits();
@@ -512,6 +517,18 @@ function DashboardClientComponent({
         </div>
       ) : (
         <>
+        <UpgradeMoment
+          storeId={store.id}
+          plan={effectivePlan}
+          ordersCount={ordersCount}
+          newestOrderAt={newestOrderAt}
+          counts={counts}
+          countsLoaded={countsLoaded}
+          onSeePlans={() => {
+            handleTabChange('upgrade');
+            document.querySelector('[role="tablist"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
         <FirstOrderChecklist
           storeId={store.id}
           storeName={store.name}
