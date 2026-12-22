@@ -20,7 +20,7 @@ export default function TermsOfService() {
             NodeBN E-Commerce Platform
           </p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Effective Date: December 21, 2026 • Last Updated: December 21, 2026
+            Effective Date: December 22, 2026 • Last Updated: December 22, 2026
           </p>
         </div>
 
@@ -123,14 +123,14 @@ export default function TermsOfService() {
                   <span className="w-8 h-8 bg-blue-500 text-white text-sm font-bold rounded-full flex items-center justify-center flex-shrink-0">1</span>
                   <div>
                     <h3 className="font-semibold text-slate-900 dark:text-white">Store Management</h3>
-                    <p className="text-sm text-slate-700 dark:text-slate-300">Complete tools for creating and customizing online stores with product catalogs, categories, and inventory management</p>
+                    <p className="text-sm text-slate-700 dark:text-slate-300">Tools to create and customize one online store per Merchant: products, categories, stock levels, services, promo codes and payment methods, within the limits of the Merchant&apos;s plan</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3 p-4 bg-green-50 dark:bg-green-900/20 rounded-lg">
                   <span className="w-8 h-8 bg-green-500 text-white text-sm font-bold rounded-full flex items-center justify-center flex-shrink-0">2</span>
                   <div>
                     <h3 className="font-semibold text-slate-900 dark:text-white">Order Processing</h3>
-                    <p className="text-sm text-slate-700 dark:text-slate-300">Automated order management with WhatsApp integration for seamless customer communication</p>
+                    <p className="text-sm text-slate-700 dark:text-slate-300">An order dashboard for Merchants, with orders sent to the Merchant on WhatsApp and optional new-order notifications on the Merchant&apos;s phone</p>
                   </div>
                 </div>
               </div>
@@ -145,8 +145,8 @@ export default function TermsOfService() {
                 <div className="flex items-start gap-3 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
                   <span className="w-8 h-8 bg-orange-500 text-white text-sm font-bold rounded-full flex items-center justify-center flex-shrink-0">4</span>
                   <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-white">Analytics & Support</h3>
-                    <p className="text-sm text-slate-700 dark:text-slate-300">Comprehensive dashboard analytics and dedicated platform support</p>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">Plans & Support</h3>
+                    <p className="text-sm text-slate-700 dark:text-slate-300">A free plan and paid plans with higher limits and no NodeBN branding, as shown on the plan page. Support by WhatsApp and email, with priority support on the Professional and Enterprise plans</p>
                   </div>
                 </div>
               </div>
@@ -283,6 +283,10 @@ export default function TermsOfService() {
                 <ul className="text-sm text-slate-700 dark:text-slate-300 space-y-1">
                   <li>• NodeBN does not charge a fee on orders or payments between Customers and Merchants</li>
                   <li>• Merchants may pay a Subscription Fee for a paid NodeBN plan, as shown on the plan page at the time of purchase</li>
+                  <li>• Each plan&apos;s limits (products, categories, services, promo codes and payment methods) and features are those shown on the plan page at the time of purchase. Every plan includes one store</li>
+                  <li>• On paid plans, &ldquo;Powered by NodeBN&rdquo; is not shown on the Merchant&apos;s store or in WhatsApp order messages</li>
+                  <li>• Paid plans are activated after NodeBN confirms the Merchant&apos;s payment</li>
+                  <li>• If a paid plan ends and is not renewed, the store moves to the Free plan. The store stays online and Customers can still place orders, but the Merchant can&apos;t add more items than the Free plan allows until they remove some or upgrade</li>
                   <li>• Any bank charges for a transfer are set by the bank and are not collected by NodeBN</li>
                 </ul>
               </div>
@@ -498,7 +502,7 @@ export default function TermsOfService() {
                   By accessing or using the NodeBN platform, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service. These terms constitute a legally binding agreement between you and NodeBN.
                 </p>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                  <strong>Last Updated:</strong> December 21, 2026 • <strong>Effective Date:</strong> December 21, 2026
+                  <strong>Last Updated:</strong> December 22, 2026 • <strong>Effective Date:</strong> December 22, 2026
                 </p>
               </div>
             </div>
