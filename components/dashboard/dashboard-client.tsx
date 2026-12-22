@@ -3,6 +3,7 @@
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
 import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits } from "@/lib/plans";
 import { SalesSummary } from "@/components/dashboard/sales-summary";
+import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -54,6 +55,7 @@ type Props = {
   payments: DashboardPayment[];
   subscription: { plan: string; status: string; end_date?: string | null; paid_plan?: string; is_trial?: boolean; free_alerts?: boolean };
   productsCount: number;
+  ordersCount?: number;
 };
 
 
@@ -65,6 +67,7 @@ function DashboardClientComponent({
   products,
   categories,
   productsCount,
+  ordersCount = 0,
   services,
   promos,
   payments,
@@ -509,6 +512,20 @@ function DashboardClientComponent({
         </div>
       ) : (
         <>
+        <FirstOrderChecklist
+          storeId={store.id}
+          storeName={store.name}
+          storeSlug={store.slug}
+          hasLogo={Boolean(store.logo_url)}
+          hasWhatsapp={Boolean(store.whatsapp_number?.trim())}
+          productsCount={productsCount}
+          activePayments={payments.filter((p) => p.is_active).length}
+          ordersCount={ordersCount}
+          onGo={(tab) => {
+            handleTabChange(tab);
+            document.querySelector('[role="tablist"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
         <OrderAlertsCard allowed={isPaid} />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full" style={{ contain: 'layout' }}>
           <TabsList className="grid h-auto w-full max-w-4xl grid-cols-2 gap-1 p-1 sm:flex sm:flex-wrap sm:overflow-x-auto sm:scrollbar-hide lg:grid-cols-none lg:flex-nowrap">

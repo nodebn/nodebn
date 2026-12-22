@@ -114,7 +114,7 @@ function normalizeProduct(row: Record<string, unknown>): DashboardProduct {
   };
 }
 
-async function uploadNewImages(
+export async function uploadNewImages(
   supabase: ReturnType<typeof createBrowserSupabaseClient>,
   storeId: string,
   storeSlug: string,
