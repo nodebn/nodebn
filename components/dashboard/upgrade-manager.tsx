@@ -1,10 +1,9 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Check, Copy, CreditCard, MessageCircle } from "lucide-react";
 import { PLANS, PLAN_ORDER, TRIAL_DAYS, getPlan, paymentReference, planFeatures, type PlanId } from "@/lib/plans";
 
@@ -57,6 +56,11 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
 
   const price = (id: PlanId, b: Billing) => (b === "month" ? PLANS[id].priceBnd : PLANS[id].priceYearBnd);
   const chosen = selected ? PLANS[selected] : null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Bring the payment details into view when a plan is chosen.
+  useEffect(() => {
+    if (selected) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selected, billing]);
   const amount = selected ? price(selected, billing) : 0;
   const whatsappText = chosen
     ? `Hi NodeBN, I've paid BND ${amount} for the ${chosen.name} plan (${billing === "month" ? "1 month" : "1 year"}). ` +
@@ -154,7 +158,11 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
                         className="w-full"
                         variant={id === "free" || isCurrent ? "secondary" : "default"}
                         disabled={id === "free" || isCurrent}
-                        onClick={() => setSelected(id)}
+                        onClick={() => {
+                          setSelected(id);
+                          // Same plan tapped again: scroll back to the details.
+                          panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }}
                       >
                         {isCurrent
                           ? "Current plan"
@@ -180,6 +188,44 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
           </CardContent>
         </Card>
 
+        {chosen && (
+          <Card ref={panelRef} className="scroll-mt-4 border-2 border-blue-500">
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-lg">
+                    Pay for {chosen.name} · {billing === "month" ? "1 month" : "1 year"}
+                  </CardTitle>
+                  <CardDescription>Pay by bank transfer, then send us the receipt.</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(null)} aria-label="Close payment details">
+                  ✕
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="max-w-md space-y-3 text-sm">
+              <div className="rounded-lg border p-3">
+                <Row label="Amount" value={`BND ${amount}`} />
+                <Row label="Bank" value={BANK_DETAILS.bank} />
+                <Row label="Account" value={BANK_DETAILS.accountNumber} copy="account number" />
+                <Row label="Name" value={BANK_DETAILS.accountHolder} />
+                <Row label="Reference" value={reference} copy="reference" mono />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Put the reference in the transfer&apos;s description so we can match your payment to your store.
+              </p>
+              <Button className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]" asChild>
+                <a href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="mr-2 h-4 w-4" /> Send receipt on WhatsApp
+                </a>
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">
+                We&apos;ll activate your plan, usually within 24 hours, and you&apos;ll get a notification.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
         {!signedOut && (
         <Card>
           <CardHeader>
@@ -201,47 +247,16 @@ const UpgradeManager = memo(function UpgradeManager({ subscription, storeSlug, s
         )}
       </div>
 
-      <Dialog open={!!chosen} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {chosen?.name} · {billing === "month" ? "1 month" : "1 year"}
-            </DialogTitle>
-            <DialogDescription>Pay by bank transfer, then send us the receipt.</DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3 text-sm">
-            <div className="rounded-lg border p-3">
-              <Row label="Amount" value={`BND ${amount}`} />
-              <Row label="Bank" value={BANK_DETAILS.bank} />
-              <Row label="Account" value={BANK_DETAILS.accountNumber} copy="account number" />
-              <Row label="Name" value={BANK_DETAILS.accountHolder} />
-              <Row label="Reference" value={reference} copy="reference" mono />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Put the reference in the transfer&apos;s description so we can match your payment to your store.
-            </p>
-            <Button className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5a]" asChild>
-              <a href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(whatsappText)}`} target="_blank" rel="noopener noreferrer">
-                <MessageCircle className="mr-2 h-4 w-4" /> Send receipt on WhatsApp
-              </a>
-            </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              We&apos;ll activate your plan, usually within 24 hours, and you&apos;ll get a notification.
-            </p>
-          </div>
-        </DialogContent>
-      </Dialog>
     </>
   );
 });
 
 function Row({ label, value, copy, mono }: { label: string; value: string; copy?: string; mono?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-2 py-1">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1">
       <span className="text-muted-foreground">{label}</span>
-      <span className="flex items-center gap-2">
-        <span className={`font-medium ${mono ? "font-mono" : ""}`}>{value}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={`break-all text-right font-medium ${mono ? "font-mono text-xs sm:text-sm" : ""}`}>{value}</span>
         {copy ? <CopyButton text={value} label={copy} /> : null}
       </span>
     </div>

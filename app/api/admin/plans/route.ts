@@ -6,6 +6,7 @@ import { formatPlanDate, getPlan } from "@/lib/plans";
 import { refreshStorePages } from "@/lib/refresh-store";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 /** Activate, renew or remove a seller's plan. Admins only (ADMIN_EMAILS). */
 export async function POST(request: NextRequest) {
@@ -29,9 +30,25 @@ export async function POST(request: NextRequest) {
   const email = userData?.user?.email;
   if (userError || !email) return NextResponse.json({ error: "Seller not found." }, { status: 404 });
 
-  const { data, error } = await db.rpc("activate_plan", { p_email: email, p_plan: plan, p_months: plan === "free" ? 0 : months });
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  const row = Array.isArray(data) ? data[0] : data;
+  const { error } = await db.rpc("activate_plan", { p_email: email, p_plan: plan, p_months: plan === "free" ? 0 : months });
+  if (error) {
+    console.error("admin activate_plan error:", error);
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Only report success once the database really shows the new plan.
+  const { data: row, error: readError } = await db
+    .from("subscriptions")
+    .select("plan, status, end_date, is_trial")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (readError || !row || row.plan !== plan || row.status !== "active") {
+    console.error("admin plan not saved:", { userId, plan, row, readError });
+    return NextResponse.json(
+      { error: `The plan didn't save (database shows ${row ? `${row.plan}, ${row.status}` : "no plan"}). Please try again.` },
+      { status: 500 },
+    );
+  }
 
   // Branding and limits change with the plan: refresh the store's pages.
   const { data: store } = await db.from("stores").select("slug").eq("owner_id", userId).maybeSingle();
@@ -43,10 +60,11 @@ export async function POST(request: NextRequest) {
     const until = row?.end_date ? ` until ${formatPlanDate(row.end_date)}` : "";
     const title = `Your ${name} plan is active${until}`;
     const message = "Thank you! Your payment is confirmed and your new features are on.";
-    await db.from("notifications").insert({ user_id: userId, type: "plan_activated", title, message, data: { url: "/dashboard?tab=upgrade" } });
+    const { error: notifyError } = await db.from("notifications").insert({ user_id: userId, type: "plan_activated", title, message, data: { url: "/dashboard?tab=upgrade" } });
+    if (notifyError) console.error("plan notification insert:", notifyError.message);
     await sendPushToUser(userId, { title: `🎉 ${title}`, body: message, url: "/dashboard", tag: "plan-activated" });
   }
 
   console.log(`admin ${admin.id} set plan ${plan} (${months} months) for ${userId}`);
-  return NextResponse.json({ ok: true, plan: row?.plan, end_date: row?.end_date ?? null });
+  return NextResponse.json({ ok: true, plan: row.plan, status: row.status, end_date: row.end_date ?? null, is_trial: Boolean(row.is_trial) });
 }

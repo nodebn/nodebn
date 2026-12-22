@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,8 +41,11 @@ function current(s: SellerRow) {
   return { plan, trial, left };
 }
 
-export function AdminSellers({ sellers }: { sellers: SellerRow[] }) {
+export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
   const router = useRouter();
+  // Local copy so a change shows at once; refreshed from the server after.
+  const [sellers, setSellers] = useState(initial);
+  useEffect(() => setSellers(initial), [initial]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [target, setTarget] = useState<SellerRow | null>(null);
@@ -94,9 +97,17 @@ export function AdminSellers({ sellers }: { sellers: SellerRow[] }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: target.user_id, plan: planId, months: planId === "free" ? 0 : months }),
+        cache: "no-store",
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Could not update the plan.");
+      setSellers((list) =>
+        list.map((s) =>
+          s.user_id === target.user_id
+            ? { ...s, plan: json.plan, status: json.status, end_date: json.end_date, is_trial: json.is_trial }
+            : s,
+        ),
+      );
       const name = target.store_name || target.email;
       setNotice(
         planId === "free"
