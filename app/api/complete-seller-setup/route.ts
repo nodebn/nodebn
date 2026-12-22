@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { notifyAdminsNewStore } from "@/lib/admin-alerts";
 // Admin client with no login cookie, so these queries always run with
 // service-role permissions, even when the visitor is logged in.
 import { getServerSupabase } from '@/lib/supabase/public';
@@ -260,6 +261,9 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    // Let NodeBN admins know (phone alert on the admin app).
+    await notifyAdminsNewStore({ name: storeName, slug: storeSlug });
 
     // Mark verification token as used
     const { error: updateError } = await supabase
