@@ -235,6 +235,37 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
     fetchOrders();
   }, [fetchOrders]);
 
+  // Orders whose customer turned on order updates (yes/no only). Re-checked
+  // every 30 s while visible and when the seller comes back to the page,
+  // because customers usually decide just after ordering.
+  const [updatesOn, setUpdatesOn] = useState<Set<string>>(new Set());
+  const fetchUpdates = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/orders/updates?storeId=${encodeURIComponent(storeId)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const { orderIds } = (await res.json()) as { orderIds: string[] };
+      setUpdatesOn((prev) => {
+        const next = new Set(orderIds);
+        return prev.size === next.size && Array.from(next).every((id) => prev.has(id)) ? prev : next;
+      });
+    } catch {
+      // Not critical: the badge just doesn't show.
+    }
+  }, [storeId]);
+
+  useEffect(() => {
+    fetchUpdates();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchUpdates();
+    }, 30000);
+    const onVisible = () => document.visibilityState === 'visible' && fetchUpdates();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [fetchUpdates]);
+
   // Filter and sort orders
   const filteredAndSortedOrders = useMemo(() => {
     let filtered = orders.filter(order => {
@@ -613,6 +644,14 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
                     </td>
                     <td className="p-4 font-medium">
                       {order.customer_name}
+                      {updatesOn.has(order.id) && (
+                        <span
+                          className="ml-2 inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                          title="The customer gets a notification when you change this order's status"
+                        >
+                          🔔 Updates on
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 text-sm text-muted-foreground">
                       {order.order_items.length} item{order.order_items.length !== 1 ? 's' : ''}
@@ -812,6 +851,17 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
                   <p className="text-sm text-muted-foreground">{selectedOrder.customer_address}</p>
                   {selectedOrder.customer_whatsapp && (
                     <p className="text-sm text-muted-foreground">WhatsApp: {selectedOrder.customer_whatsapp}</p>
+                  )}
+                  {!['fulfilled', 'cancelled'].includes(selectedOrder.status) && (
+                    updatesOn.has(selectedOrder.id) ? (
+                      <p className="mt-2 rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                        🔔 The customer gets a notification when you change this order&apos;s status.
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        The customer won&apos;t be notified automatically. Message them on WhatsApp if needed.
+                      </p>
+                    )
                   )}
                 </div>
                 <div>
