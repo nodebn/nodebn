@@ -14,6 +14,8 @@ import { storeAppMetadata } from "@/lib/store-icons";
 import { InstallPrompt } from "@/components/install-prompt";
 import { OrderUpdatesPrompt } from "@/components/storefront/order-updates-prompt";
 import { QuietRefresh } from "@/components/storefront/quiet-refresh";
+import { showsBranding } from "@/lib/plans";
+import { getStorePlan, storeTitle } from "@/lib/store-plan";
 
 type PageProps = {
   params: { slug: string };
@@ -41,22 +43,7 @@ const getStoreBySlug = cache(async function getStoreBySlug(slug: string) {
   return store;
 });
 
-async function getSubscriptionForUser(userId: string) {
-  const supabase = getServerSupabase();
-
-
-  // Latest subscription for the store owner
-  const { data: subRow } = await supabase
-    .from("subscriptions")
-    .select("plan, status, updated_at")
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .single();
-
-
-  return subRow ? { plan: subRow.plan, status: subRow.status } : { plan: 'free', status: 'active' };
-}
+const getSubscriptionForUser = getStorePlan;
 
 async function getStoreCounts(storeId: string) {
   const supabase = getServerSupabase();
@@ -209,10 +196,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return {
-    title: store.name,
-    description:
-      store.description ??
-      `${store.name} — shop on WhatsApp · ${BRAND_NAME}`,
+    ...storeTitle(
+      (await getStorePlan(store.owner_id)).plan,
+      store.name,
+      store.description ?? `${store.name} — shop on WhatsApp`,
+    ),
     ...storeAppMetadata(store),
   };
 }
@@ -290,10 +278,13 @@ export default async function StorePage({ params }: PageProps) {
         </div>
       </main>
       <FloatingCart storeId={store.id} />
-      <footer className="border-t border-black/[0.06] bg-white/40 py-6 text-center text-xs text-muted-foreground backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-950/40">
-        Powered by{" "}
-        <span className="font-semibold text-foreground">{BRAND_NAME}</span>
-      </footer>
+      {/* Paid plans don't show NodeBN branding */}
+      {showsBranding(subscription.plan) ? (
+        <footer className="border-t border-black/[0.06] bg-white/40 py-6 text-center text-xs text-muted-foreground backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-950/40">
+          Powered by{" "}
+          <span className="font-semibold text-foreground">{BRAND_NAME}</span>
+        </footer>
+      ) : null}
     </div>
   );
 }

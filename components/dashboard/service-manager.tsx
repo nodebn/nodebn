@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { planLimits as limitsFor } from "@/lib/plans";
 
 export type DashboardService = {
   id: string;
@@ -70,16 +71,8 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
     setServices(initialServices);
   }, [initialServices]);
 
-  const getServiceLimit = () => {
-    const plan = subscription?.plan || 'free';
-    switch (plan) {
-      case 'free': return 2;
-      case 'starter': return 5;
-      case 'professional': return 10;
-      case 'enterprise': return Infinity;
-      default: return 2;
-    }
-  };
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const getServiceLimit = () => limitsFor(subscription?.plan).services;
 
   const serviceLimit = getServiceLimit();
   const canAddService = subscription ? services.length < serviceLimit : true;

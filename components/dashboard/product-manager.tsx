@@ -43,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { planLimits as limitsFor } from "@/lib/plans";
 
 type Props = {
   storeId: string;
@@ -203,16 +204,8 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     setProducts(initialProducts);
   }, [initialProducts]);
 
-  const getProductLimit = () => {
-    const plan = subscription?.plan || 'free';
-    switch (plan) {
-      case 'free': return 25;
-      case 'starter': return 50;
-      case 'professional': return 100;
-      case 'enterprise': return Infinity;
-      default: return 25;
-    }
-  };
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const getProductLimit = () => limitsFor(subscription?.plan).products;
 
   const productLimit = getProductLimit();
   const canAddProduct = subscription ? productsCount < productLimit : true;
@@ -443,13 +436,8 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
       if (!editingId) {
         console.time('limit-check');
         // Check product limit based on plan
-        const planLimits: Record<string, number> = {
-          free: 25,
-          starter: 50,
-          professional: 100,
-          enterprise: -1, // unlimited
-        };
-        const limit = planLimits[plan] ?? 25;
+        const planLimit = limitsFor(plan).products;
+        const limit = planLimit === Infinity ? -1 : planLimit; // -1 = unlimited
         if (limit !== -1) {
           const { count } = await supabase
             .from('products')

@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { planLimits as limitsFor } from "@/lib/plans";
 
 const BANK_LOGOS: Record<string, string> = {
   'Baiduri Bank': '/images/banks/baiduri.svg',
@@ -81,16 +82,8 @@ function PaymentManager({ storeId, initialPayments, subscription }: Props) {
     setPayments(initialPayments);
   }, [initialPayments]);
 
-  const getPaymentLimit = () => {
-    const plan = subscription?.plan || 'free';
-    switch (plan) {
-      case 'free': return 1;
-      case 'starter': return 2;
-      case 'professional': return 5;
-      case 'enterprise': return Infinity;
-      default: return 1;
-    }
-  };
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const getPaymentLimit = () => limitsFor(subscription?.plan).payments;
 
   const paymentLimit = getPaymentLimit();
   const canAddPayment = subscription ? payments.length < paymentLimit : true;

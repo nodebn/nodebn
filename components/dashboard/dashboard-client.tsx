@@ -1,6 +1,7 @@
 "use client";
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
+import { formatLimit, getPlan, planLimits } from "@/lib/plans";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -265,16 +266,11 @@ function DashboardClientComponent({
 
   const subscription = clientSubscription || serverSubscription;
 
+  // Limits come from lib/plans.ts, the same source as the upgrade page.
+  const effectivePlan = (clientSubscription ?? serverSubscription)?.plan || 'free';
+  const limits = planLimits(effectivePlan);
   const limitExceeded = useMemo(() => {
     if (!clientSubscription) return {};
-    const plan = clientSubscription.plan;
-    const limits = {
-      products: subscription.plan === 'free' ? 25 : subscription.plan === 'starter' ? 50 : subscription.plan === 'professional' ? 100 : Infinity,
-      services: subscription.plan === 'free' ? 2 : subscription.plan === 'starter' ? 5 : subscription.plan === 'professional' ? 10 : Infinity,
-      promos: subscription.plan === 'free' ? 1 : subscription.plan === 'starter' ? 3 : subscription.plan === 'professional' ? 10 : Infinity,
-      categories: subscription.plan === 'free' ? 5 : subscription.plan === 'starter' ? 15 : subscription.plan === 'professional' ? 30 : Infinity,
-      payments: subscription.plan === 'free' ? 1 : subscription.plan === 'starter' ? 2 : subscription.plan === 'professional' ? 5 : Infinity,
-    };
     return {
       products: counts.products > limits.products,
       services: counts.services > limits.services,
@@ -282,40 +278,35 @@ function DashboardClientComponent({
       categories: counts.categories > limits.categories,
       payments: counts.payments > limits.payments,
     };
-  }, [counts, clientSubscription]);
+  }, [counts, clientSubscription, limits]);
 
   const hasExceededLimits = Object.values(limitExceeded).some(exceeded => exceeded);
 
   return (
     <div className="space-y-6">
       {clientSubscription && hasExceededLimits && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 dark:bg-red-950 dark:border-red-800">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 dark:bg-amber-950 dark:border-amber-800">
           <div className="flex items-start gap-3">
-            <div className="text-red-600 dark:text-red-400">
+            <div className="text-amber-600 dark:text-amber-400">
               <span className="text-2xl">⚠️</span>
             </div>
             <div className="flex-1">
-              <h3 className="text-lg font-semibold text-red-800 dark:text-red-200">
-                Customer Checkout Blocked
+              <h3 className="text-lg font-semibold text-amber-900 dark:text-amber-100">
+                You&apos;re over your {getPlan(effectivePlan).name} plan&apos;s limits
               </h3>
-              <p className="text-red-700 dark:text-red-300 mb-3">
-                Your subscription limits are exceeded. Customers cannot checkout until you resolve this:
+              <p className="text-amber-800 dark:text-amber-200 mb-3">
+                Your store still takes orders as normal. You can&apos;t add more of these until you remove some or upgrade:
               </p>
-              <ul className="space-y-1 text-sm text-red-600 dark:text-red-400">
-                {limitExceeded.products && <li>• Products: Remove until ≤ {subscription.plan === 'free' ? 10 : subscription.plan === 'starter' ? 20 : subscription.plan === 'professional' ? 100 : 'unlimited'}</li>}
-                {limitExceeded.services && <li>• Services: Remove until ≤ {subscription.plan === 'free' ? 2 : subscription.plan === 'starter' ? 5 : subscription.plan === 'professional' ? 10 : 'unlimited'}</li>}
-                {limitExceeded.promos && <li>• Promo codes: Remove until ≤ {subscription.plan === 'free' ? 1 : subscription.plan === 'starter' ? 3 : subscription.plan === 'professional' ? 10 : 'unlimited'}</li>}
-                {limitExceeded.categories && <li>• Categories: Remove until ≤ {subscription.plan === 'free' ? 3 : subscription.plan === 'starter' ? 5 : subscription.plan === 'professional' ? 15 : 'unlimited'}</li>}
-                {limitExceeded.payments && <li>• Payment methods: Remove until ≤ {subscription.plan === 'free' ? 1 : subscription.plan === 'starter' ? 2 : subscription.plan === 'professional' ? 5 : 'unlimited'}</li>}
+              <ul className="space-y-1 text-sm text-amber-800 dark:text-amber-200">
+                {limitExceeded.products && <li>• Products: {counts.products} of {formatLimit(limits.products)} (remove {counts.products - limits.products} or upgrade)</li>}
+                {limitExceeded.services && <li>• Services: {counts.services} of {formatLimit(limits.services)} (remove {counts.services - limits.services} or upgrade)</li>}
+                {limitExceeded.promos && <li>• Promo codes: {counts.promos} of {formatLimit(limits.promos)} (remove {counts.promos - limits.promos} or upgrade)</li>}
+                {limitExceeded.categories && <li>• Categories: {counts.categories} of {formatLimit(limits.categories)} (remove {counts.categories - limits.categories} or upgrade)</li>}
+                {limitExceeded.payments && <li>• Payment methods: {counts.payments} of {formatLimit(limits.payments)} (remove {counts.payments - limits.payments} or upgrade)</li>}
               </ul>
-              <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded dark:bg-yellow-950 dark:border-yellow-800">
-                <p className="text-sm text-yellow-800 dark:text-yellow-200">
-                  <strong>Impact:</strong> Customers visiting your store cannot complete purchases until limits are resolved.
-                </p>
-              </div>
               <div className="mt-3">
                 <Button variant="outline" size="sm" asChild>
-                  <a href="/dashboard?tab=upgrade">Upgrade Plan</a>
+                  <a href="/dashboard?tab=upgrade">See plans</a>
                 </Button>
               </div>
             </div>

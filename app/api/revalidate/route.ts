@@ -1,7 +1,7 @@
-import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { getServerSupabase } from '@/lib/supabase/public';
+import { refreshStorePages } from "@/lib/refresh-store";
 
 /**
  * Refresh a store's cached pages (store, categories, products) right away.
@@ -24,7 +24,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Store not found' }, { status: 404 });
   }
 
-  // 'layout' refreshes /<slug> and every page under it.
-  revalidatePath(`/${store.slug}`, 'layout');
+  refreshStorePages(store.slug);
   return NextResponse.json({ revalidated: true, slug: store.slug });
 }
