@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { getServerSupabase } from "@/lib/supabase/public";
+import { isAdminEmail } from "@/lib/admin-emails";
 
 export type PushPayload = {
   title: string;
@@ -34,7 +35,7 @@ type SubscriptionRow = { id: string; endpoint: string; p256dh: string; auth: str
  * Removes devices that no longer exist. Never throws.
  */
 async function sendToSubscriptions(
-  table: "push_subscriptions" | "order_push_subscriptions",
+  table: "push_subscriptions" | "order_push_subscriptions" | "admin_push_subscriptions",
   subs: SubscriptionRow[],
   payload: PushPayload,
 ): Promise<number> {
@@ -114,6 +115,37 @@ export async function sendPushToOrder(orderId: string, payload: PushPayload): Pr
     return sendToSubscriptions("order_push_subscriptions", subs ?? [], payload);
   } catch (error) {
     console.error("sendPushToOrder error:", error);
+    return 0;
+  }
+}
+
+/**
+ * Send a notification to NodeBN admins' devices. Devices whose account is no
+ * longer in ADMIN_EMAILS are skipped (and removed). Never throws.
+ */
+export async function sendPushToAdmins(payload: PushPayload): Promise<number> {
+  try {
+    const db = getServerSupabase();
+    const { data: subs } = await db
+      .from("admin_push_subscriptions")
+      .select("id, user_id, endpoint, p256dh, auth");
+    if (!subs?.length) return 0;
+
+    const allowed = new Set<string>();
+    for (const userId of Array.from(new Set(subs.map((s) => s.user_id as string)))) {
+      const { data } = await db.auth.admin.getUserById(userId);
+      if (isAdminEmail(data.user?.email)) allowed.add(userId);
+    }
+    const stale = subs.filter((s) => !allowed.has(s.user_id as string)).map((s) => s.id as string);
+    if (stale.length) await db.from("admin_push_subscriptions").delete().in("id", stale);
+
+    return sendToSubscriptions(
+      "admin_push_subscriptions",
+      subs.filter((s) => allowed.has(s.user_id as string)) as SubscriptionRow[],
+      payload,
+    );
+  } catch (error) {
+    console.error("sendPushToAdmins error:", error);
     return 0;
   }
 }
