@@ -5,6 +5,8 @@ export type DashboardStore = {
   whatsapp_number: string | null;
   description: string | null;
   logo_url: string | null;
+  category?: string | null;
+  show_in_discover?: boolean;
   is_active: boolean;
   plan: string;
 };

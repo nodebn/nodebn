@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_URL, linkPreview } from "@/lib/link-preview";
 import localFont from "next/font/local";
 
 import { BRAND_DESCRIPTION, BRAND_NAME } from "@/lib/brand";
@@ -24,6 +25,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   applicationName: BRAND_NAME,
   title: {
     default: BRAND_NAME,
@@ -37,6 +39,12 @@ export const metadata: Metadata = {
     statusBarStyle: 'default',
     title: BRAND_NAME,
   },
+  ...linkPreview({
+    title: "NodeBN · Shop Brunei sellers on WhatsApp",
+    description: BRAND_DESCRIPTION,
+    path: "/",
+    image: {},
+  }),
   formatDetection: {
     telephone: false,
   },

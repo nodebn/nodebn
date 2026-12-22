@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, memo } from "react";
+import { STORE_CATEGORIES } from "@/lib/store-categories";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -68,6 +69,8 @@ const StoreSettingsForm = memo(function StoreSettingsForm({ store, ownerId }: Pr
   const [name, setName] = useState(store.name);
   const [slug, setSlug] = useState(store.slug);
   const [whatsapp, setWhatsapp] = useState(store.whatsapp_number ?? "");
+  const [category, setCategory] = useState(store.category ?? "");
+  const [showInDiscover, setShowInDiscover] = useState(store.show_in_discover ?? true);
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -106,6 +109,8 @@ const StoreSettingsForm = memo(function StoreSettingsForm({ store, ownerId }: Pr
         slug: slug.trim(),
         whatsapp_number: formattedWhatsapp,
         logo_url: logoUrl,
+        category: category || null,
+        show_in_discover: showInDiscover,
         updated_at: new Date().toISOString(),
       })
       .eq("id", store.id)
@@ -205,6 +210,37 @@ const StoreSettingsForm = memo(function StoreSettingsForm({ store, ownerId }: Pr
               Optional. Upload a logo to display on your storefront.
             </p>
           </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="store-category">What do you sell?</Label>
+            <select
+              id="store-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Choose a category</option>
+              {STORE_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">Helps shoppers find you on the Discover page.</p>
+          </div>
+
+          <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4"
+              checked={showInDiscover}
+              onChange={(e) => setShowInDiscover(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">Show my store on NodeBN Discover</span>
+              <span className="block text-xs text-muted-foreground">
+                A public page listing NodeBN stores, so new customers can find you. Turn off to be reachable only by your own link.
+              </span>
+            </span>
+          </label>
         </CardContent>
         <CardFooter>
           <Button type="submit" disabled={loading}>

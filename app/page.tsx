@@ -78,6 +78,9 @@ export default function Home() {
           >
             <Link href="/login">Open dashboard</Link>
           </Button>
+          <Button variant="ghost" className="h-11 rounded-xl" asChild>
+            <Link href="/discover">Discover stores →</Link>
+          </Button>
         </div>
 
         <p className="mt-6 text-sm text-muted-foreground">

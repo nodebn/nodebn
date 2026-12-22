@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { linkPreview } from "@/lib/link-preview";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 
@@ -29,7 +31,7 @@ const getStoreBySlug = cache(async function getStoreBySlug(slug: string) {
 
   const { data: store, error } = await supabase
     .from("stores")
-    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, is_active")
+    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, is_active, updated_at")
     .eq("slug", normalized)
     .eq("is_active", true)
     .maybeSingle();
@@ -202,6 +204,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       store.description ?? `${store.name} — shop on WhatsApp`,
     ),
     ...storeAppMetadata(store),
+    ...linkPreview({
+      title: store.name,
+      description: store.description || `Shop ${store.name} and order on WhatsApp`,
+      path: `/${store.slug}`,
+      image: { store: store.slug },
+      version: store.updated_at,
+    }),
   };
 }
 
@@ -283,6 +292,8 @@ export default async function StorePage({ params }: PageProps) {
         <footer className="border-t border-black/[0.06] bg-white/40 py-6 text-center text-xs text-muted-foreground backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-950/40">
           Powered by{" "}
           <span className="font-semibold text-foreground">{BRAND_NAME}</span>
+          {" · "}
+          <Link href="/discover" className="underline-offset-2 hover:underline">Discover more stores</Link>
         </footer>
       ) : null}
     </div>
