@@ -6,6 +6,7 @@ import { Check, Share2 } from "lucide-react";
 
 import { BRAND_NAME } from "@/lib/brand";
 import type { StoreHighlights } from "@/lib/store-highlights";
+import { BankIcon, DeliveryIcon } from "@/components/storefront/delivery-icon";
 
 
 
@@ -54,7 +55,6 @@ export function StoreHeader({ name, description, logo_url, highlights }: StoreHe
   }
 
   const taking = !!highlights && highlights.delivery.length > 0 && highlights.payments.length > 0;
-  const deliveryIcon = (n: string) => (/pick|collect|ambil/i.test(n) ? "📍" : /online|digital|code|email/i.test(n) ? "⚡" : "🚚");
 
   return (
     <header className="border-b border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-zinc-950">
@@ -91,16 +91,18 @@ export function StoreHeader({ name, description, logo_url, highlights }: StoreHe
               </li>
             ) : null}
             {highlights.delivery.slice(0, 2).map((d) => (
-              <li key={d} className="max-w-[60vw] truncate rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                {deliveryIcon(d)} {d}
+              <li key={d} className="flex max-w-[60vw] items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <DeliveryIcon name={d} className="size-3.5 shrink-0 text-zinc-500" />
+                <span className="truncate">{d}</span>
               </li>
             ))}
             {highlights.delivery.length > 2 ? (
               <li className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">+{highlights.delivery.length - 2} more</li>
             ) : null}
             {highlights.payments.length ? (
-              <li className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                🏦 {highlights.payments.slice(0, 3).join(" · ")}
+              <li className="flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <BankIcon className="size-3.5 shrink-0 text-zinc-500" />
+                {highlights.payments.slice(0, 3).join(" · ")}
               </li>
             ) : null}
           </ul>
