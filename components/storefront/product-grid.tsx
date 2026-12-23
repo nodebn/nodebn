@@ -154,6 +154,8 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [activeChip, setActiveChip] = useState<string>("all");
   const pushed = useRef(false);
+  // A tapped chip stays lit until the shopper scrolls by hand.
+  const chipLock = useRef<string | null>(null);
 
   const shop = useMemo(() => products.map(toShop), [products]);
   const bySlug = useMemo(() => new Map(shop.map((p) => [p.slug, p])), [shop]);
@@ -225,20 +227,47 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [products, query]);
 
-  // Highlight the chip of the section on screen.
+  // Highlight the chip of the section being read: the one under the pinned
+  // chips, "All" at the very top, the last one when the page can't scroll further.
   useEffect(() => {
     if (isCategoryPage || query) return;
-    const els = groups.map(([name]) => document.getElementById(`category-${slugify(name)}`)).filter(Boolean) as HTMLElement[];
-    if (!els.length || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActiveChip(top.target.id.replace("category-", ""));
-      },
-      { rootMargin: "-90px 0px -60% 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    const ids = groups.map(([name]) => slugify(name));
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (chipLock.current) return;
+      const els = ids.map((id) => document.getElementById(`category-${id}`)).filter(Boolean) as HTMLElement[];
+      if (!els.length) return;
+      const line = 140;
+      if (els[0].getBoundingClientRect().top > line) return setActiveChip("all");
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      let current = els[0];
+      for (const el of els) {
+        const top = el.getBoundingClientRect().top;
+        if (top <= line || (atBottom && top < window.innerHeight * 0.8)) current = el;
+      }
+      setActiveChip(current.id.replace("category-", ""));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const unlock = () => {
+      chipLock.current = null;
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("wheel", unlock, { passive: true });
+    window.addEventListener("touchstart", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("wheel", unlock);
+      window.removeEventListener("touchstart", unlock);
+      window.removeEventListener("keydown", unlock);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [groups, isCategoryPage, query]);
 
   const card = (p: StorefrontProduct, i: number) => (
@@ -293,6 +322,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
             <button
               type="button"
               onClick={() => {
+                chipLock.current = "all";
                 setActiveChip("all");
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
@@ -321,6 +351,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
                 type="button"
                 className={cls}
                 onClick={() => {
+                  chipLock.current = id;
                   setActiveChip(id);
                   const el = document.getElementById(`category-${id}`);
                   if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 64, behavior: "smooth" });

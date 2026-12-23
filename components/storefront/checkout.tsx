@@ -632,6 +632,36 @@ const CheckoutInner = memo(function Checkout({
     };
   }, [storeId]);
 
+  // Desktop: the checkout column fits the visible space (it starts lower than
+  // the top of the screen until the page scrolls), so the total and Place
+  // order are always on screen; the column scrolls inside itself.
+  useEffect(() => {
+    const aside = document.getElementById("store-checkout");
+    if (!aside) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      if (window.innerWidth < 1024) {
+        aside.style.maxHeight = "";
+        return;
+      }
+      const top = Math.max(aside.getBoundingClientRect().top, 16);
+      aside.style.maxHeight = `${Math.max(320, window.innerHeight - top - 16)}px`;
+    };
+    const onChange = () => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    };
+    fit();
+    window.addEventListener("scroll", onChange, { passive: true });
+    window.addEventListener("resize", onChange);
+    return () => {
+      window.removeEventListener("scroll", onChange);
+      window.removeEventListener("resize", onChange);
+      if (frame) cancelAnimationFrame(frame);
+      aside.style.maxHeight = "";
+    };
+  }, []);
+
   // Name and number from this shopper's last order on this phone (never stored on the server for this).
   useEffect(() => {
     try {
