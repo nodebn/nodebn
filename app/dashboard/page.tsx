@@ -28,7 +28,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
   const [{ data: storeRow, error: storeError }, { data: subData, error: subError }] = await Promise.all([
     supabase
       .from("stores")
-      .select("id, name, slug, whatsapp_number, description, logo_url, is_active, plan, category, show_in_discover")
+      .select("id, name, slug, whatsapp_number, description, logo_url, is_active, plan, category, show_in_discover, theme_color, cover_url")
       .eq("owner_id", user.id)
       .maybeSingle(),
     supabase

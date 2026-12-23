@@ -163,6 +163,6 @@ export function ProductSheet({
         </div>
       </div>
     </div>,
-    document.body,
+    document.getElementById("store-theme") ?? document.body,
   );
 }

@@ -65,7 +65,7 @@ function Step({ n, state, title, children }: { n: number; state: "done" | "now" 
       <span
         className={cn(
           "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-          state === "done" ? "bg-emerald-500 text-white" : state === "now" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800",
+          state === "done" ? "bg-emerald-500 text-white" : state === "now" ? "bg-[var(--accent)] text-white" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800",
         )}
       >
         {state === "done" ? <Check className="size-3.5" /> : n}
@@ -255,6 +255,6 @@ export function OrderPlacedDialog({
         </div>
       </div>
     </div>,
-    document.body,
+    document.getElementById("store-theme") ?? document.body,
   );
 }

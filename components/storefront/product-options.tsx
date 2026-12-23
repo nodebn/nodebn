@@ -129,7 +129,7 @@ export function ProductOptions({
                   className={cn(
                     "relative flex min-h-[62px] flex-col items-start justify-center rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98]",
                     on
-                      ? "border-zinc-900 bg-zinc-50 shadow-[inset_0_0_0_1px_rgb(24,24,27)] dark:border-white dark:bg-zinc-800 dark:shadow-[inset_0_0_0_1px_white]"
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_var(--accent)] dark:bg-zinc-800"
                       : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900",
                     out && "cursor-not-allowed opacity-45",
                   )}
@@ -180,7 +180,7 @@ export function ProductOptions({
           type="button"
           onClick={add}
           disabled={soldOut}
-          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 text-[15px] font-semibold text-white shadow-lg shadow-black/10 transition active:scale-[0.98] disabled:bg-zinc-300 disabled:text-zinc-600 disabled:shadow-none dark:bg-white dark:text-zinc-900"
+          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] text-[15px] font-semibold text-white shadow-lg shadow-[var(--accent-ring)] transition active:scale-[0.98] disabled:bg-zinc-300 disabled:text-zinc-600 disabled:shadow-none"
         >
           {soldOut
             ? stock === 0 || (variant && variant.stock_quantity === 0)

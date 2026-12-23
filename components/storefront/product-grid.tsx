@@ -136,7 +136,7 @@ function ProductCard({
               type="button"
               onClick={() => onPlus(product)}
               aria-label={options > 0 ? `Choose ${product.name} options` : `Add ${product.name} to cart`}
-              className="pointer-events-auto absolute bottom-2 right-2 flex size-9 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg shadow-black/25 ring-2 ring-white transition active:scale-90 dark:bg-white dark:text-zinc-900 dark:ring-zinc-900"
+              className="pointer-events-auto absolute bottom-2 right-2 flex size-9 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-lg shadow-black/25 ring-2 ring-white transition active:scale-90 dark:ring-zinc-900"
             >
               <Plus className="size-5" strokeWidth={2.5} />
             </button>
@@ -321,6 +321,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
           ) : (
             <button
               type="button"
+              aria-current={activeChip === "all" ? "true" : undefined}
               onClick={() => {
                 chipLock.current = "all";
                 setActiveChip("all");
@@ -328,7 +329,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
               }}
               className={cn(
                 "shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-medium transition",
-                activeChip === "all" ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
+                activeChip === "all" ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
               )}
             >
               All
@@ -339,7 +340,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
             const on = activeChip === id;
             const cls = cn(
               "shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-medium transition",
-              on ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
+              on ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
             );
             return isCategoryPage ? (
               <Link key={name} href={`/${storeSlug}/categories/${encodeURIComponent(name)}`} className={cls}>
@@ -349,6 +350,7 @@ export function ProductGrid({ storeId, products, storeSlug, categories: propCate
               <button
                 key={name}
                 type="button"
+                aria-current={on ? "true" : undefined}
                 className={cls}
                 onClick={() => {
                   chipLock.current = id;

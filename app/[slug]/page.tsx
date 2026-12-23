@@ -10,6 +10,9 @@ import { FloatingCart } from "@/components/storefront/floating-cart";
 import { ProductGrid } from "@/components/storefront/product-grid";
 import { StoreHeader } from "@/components/storefront/store-header";
 import { getStoreHighlights } from "@/lib/store-highlights";
+import { getStoreAccent } from "@/lib/store-accent";
+import { accentVars } from "@/lib/accent";
+import { storeCover } from "@/lib/store-cover";
 import { Toaster } from "@/components/storefront/toast";
 import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
@@ -33,7 +36,7 @@ const getStoreBySlug = cache(async function getStoreBySlug(slug: string) {
 
   const { data: store, error } = await supabase
     .from("stores")
-    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, is_active, updated_at")
+    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, is_active, updated_at, theme_color, cover_url")
     .eq("slug", normalized)
     .eq("is_active", true)
     .maybeSingle();
@@ -252,10 +255,11 @@ export default async function StorePage({ params }: PageProps) {
     ),
   ]);
 
-  const [fulfilment, highlights] = await Promise.all([fulfilmentPromise, getStoreHighlights(store.id)]);
+  const [fulfilment, highlights, accent] = await Promise.all([fulfilmentPromise, getStoreHighlights(store.id), getStoreAccent(store)]);
+  const cover = storeCover(store.cover_url, products, categoryRows);
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
+    <div id="store-theme" style={accentVars(accent) as React.CSSProperties} className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
       <InstallPrompt storeSlug={store.slug} storeName={store.name} storeId={store.id} />
       <OrderUpdatesPrompt storeId={store.id} storeName={store.name} />
       <QuietRefresh />
@@ -264,6 +268,7 @@ export default async function StorePage({ params }: PageProps) {
         description={store.description}
         logo_url={store.logo_url}
         highlights={highlights}
+        cover={cover}
       />
       <Toaster />
       <main className="mx-auto max-w-6xl px-4 pb-28 pt-3 sm:px-6 sm:pt-6 lg:pb-10">

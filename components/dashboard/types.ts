@@ -7,6 +7,8 @@ export type DashboardStore = {
   logo_url: string | null;
   category?: string | null;
   show_in_discover?: boolean;
+  theme_color?: string | null;
+  cover_url?: string | null;
   is_active: boolean;
   plan: string;
 };

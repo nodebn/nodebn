@@ -273,7 +273,7 @@ function ChoiceRow({ on, onClick, children, role = "radio" }: { on: boolean; onC
       className={cn(
         "flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99]",
         on
-          ? "border-zinc-900 bg-zinc-50 shadow-[inset_0_0_0_1px_rgb(24,24,27)] dark:border-white dark:bg-zinc-800 dark:shadow-[inset_0_0_0_1px_white]"
+          ? "border-[var(--accent)] bg-[var(--accent-soft)] shadow-[inset_0_0_0_1px_var(--accent)] dark:bg-zinc-800"
           : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900",
       )}
     >
@@ -282,7 +282,7 @@ function ChoiceRow({ on, onClick, children, role = "radio" }: { on: boolean; onC
         aria-hidden
         className={cn(
           "ml-auto size-5 shrink-0 rounded-full border-2 transition-all",
-          on ? "border-[6px] border-zinc-900 dark:border-white" : "border-zinc-300 dark:border-zinc-600",
+          on ? "border-[6px] border-[var(--accent)]" : "border-zinc-300 dark:border-zinc-600",
         )}
       />
     </button>
@@ -935,7 +935,7 @@ const CheckoutInner = memo(function Checkout({
         {!empty ? (
           <div className="mb-3 flex gap-1.5" aria-hidden>
             {steps.map((done, i) => (
-              <span key={i} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", done ? "bg-zinc-900 dark:bg-white" : "bg-zinc-200 dark:bg-zinc-800")} />
+              <span key={i} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", done ? "bg-[var(--accent)]" : "bg-zinc-200 dark:bg-zinc-800")} />
             ))}
           </div>
         ) : null}
@@ -944,7 +944,7 @@ const CheckoutInner = memo(function Checkout({
           <div id="checkout-items" className="rounded-[20px] bg-white px-5 py-8 text-center ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10">
             <p className="text-3xl" aria-hidden>🛍️</p>
             <p className="mt-2 font-semibold">Your cart is empty</p>
-            <p className="mt-1 text-sm text-zinc-500">Tap <span className="inline-flex size-5 items-center justify-center rounded-full bg-zinc-900 align-middle text-white dark:bg-white dark:text-zinc-900"><Plus className="size-3" /></span> on any product to add it.</p>
+            <p className="mt-1 text-sm text-zinc-500">Tap <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--accent)] align-middle text-white"><Plus className="size-3" /></span> on any product to add it.</p>
           </div>
         ) : (
         <>
@@ -991,7 +991,7 @@ const CheckoutInner = memo(function Checkout({
                             onClick={() => setFulfilmentDate(d)}
                             className={cn(
                               "rounded-xl border px-3 py-2 text-sm transition active:scale-95",
-                              fulfilmentDate === d ? "border-zinc-900 bg-zinc-900 font-semibold text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900",
+                              fulfilmentDate === d ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-white" : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900",
                             )}
                           >
                             {dateLabel(d)}
@@ -1110,7 +1110,7 @@ const CheckoutInner = memo(function Checkout({
             </div>
             <button
               type="button"
-              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 text-[15px] font-bold text-white transition active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-zinc-900"
+              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] shadow-lg shadow-[var(--accent-ring)] text-[15px] font-bold text-white transition active:scale-[0.98] disabled:opacity-60"
               disabled={isSubmitting || (servicesLoaded && services.length === 0)}
               onClick={handleCheckout}
             >

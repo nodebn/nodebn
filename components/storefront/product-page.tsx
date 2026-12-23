@@ -8,6 +8,7 @@ import { ChevronLeft } from "lucide-react";
 import { ProductOptions, type ShopProduct } from "@/components/storefront/product-options";
 import { ProductIntro } from "@/components/storefront/product-sheet";
 import { Toaster } from "@/components/storefront/toast";
+import { accentVars } from "@/lib/accent";
 
 type Store = {
   id: string;
@@ -34,10 +35,11 @@ type Product = {
 type Props = {
   store: Store;
   product: Product;
+  accent?: string | null;
 };
 
 /** A product opened from a shared link: same picker as the store's sheet, then back to the store. */
-export function ProductPageClient({ store, product }: Props) {
+export function ProductPageClient({ store, product, accent = null }: Props) {
   const router = useRouter();
   // The store page is where shoppers go next (after Add, or Back): load it early.
   useEffect(() => {
@@ -61,7 +63,7 @@ export function ProductPageClient({ store, product }: Props) {
   );
 
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950">
+    <div id="store-theme" style={accentVars(accent) as React.CSSProperties} className="min-h-screen bg-white dark:bg-zinc-950">
       <Toaster />
       <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-black/[0.06] bg-white/90 px-2 py-2 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-950/90">
         <Link href={`/${store.slug}`} className="flex h-10 items-center gap-1 rounded-full px-2.5 text-sm font-semibold text-zinc-800 active:bg-zinc-100 dark:text-zinc-100">
