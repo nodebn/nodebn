@@ -18,8 +18,13 @@ Live site: <https://nodebn.vercel.app>
 - Fast pages: cached and served from Tokyo next to the database; product pages load before they're tapped
 - No surprise reloads: switching to WhatsApp and back keeps the cart and typed details; after 5+ minutes away, prices and stock update quietly in place
 - The cart empties once an order is placed, so returning from WhatsApp can't order twice
+- **Order dates:** for scheduled products, customers pick from the seller's open dates and times ("Sat 2 Jan · 2:00 PM")
+- **Rich link previews:** store and product links shared on WhatsApp, Instagram or Facebook show a picture card (logo, photos, price)
+- **Discover** (`/discover`): every NodeBN store that can take orders, with search and category filters
 
 **For sellers** (`/dashboard`)
+- **App-style dashboard:** a floating bar (Orders · Products · Sales · Store) and a **More** sheet for Categories, Services, Promo codes, Payments, Order dates, Story posters and the plan. Sections switch instantly with no page reload (see "Seller dashboard")
+- **Setup guide** (`/dashboard/setup`): opens by itself for stores missing a WhatsApp number, payment method or product, one step at a time; plus a **"Get your first order"** checklist until the first order arrives
 - Store settings, logo, products, variants, categories, services, promo codes and payment methods
 - Orders tab with statuses Pending → Paid → In progress → Fulfilled / Cancelled, and tabs All · Unpaid · To Deliver · Completed · Archived
   - **Cancel** returns the items to stock (un-cancelling takes them again)
@@ -27,6 +32,15 @@ Live site: <https://nodebn.vercel.app>
 - **New order alerts** on their phone, with the amount, customer, items, payment and service
 - Plans Free / Pro / Business (BND 0 / 15 / 45 a month, or 150 / 450 a year), with a 14-day Pro trial for new sellers (see "Plans")
 - **Sales tab** (Pro and Business): sales, average order, awaiting payment, best sellers, CSV export
+- Orders show **🔔 Updates on** when the customer turned on order notifications
+- **Order dates:** sellers choose the dates and times customers can pick, with a cut-off (see "Order dates")
+- **Story posters** (`/dashboard/poster`): WhatsApp Status / Instagram Story posters of any product, in four styles (see "Story posters")
+- **Upgrade suggestions at the right moment** for Free sellers: an order that waited hours, the 10th order, or 80% of a limit (once each, then quiet for 2 weeks)
+
+**For the NodeBN admin** (`/admin`, installable as the **NodeBN Admin** app)
+- Every seller with plan, trial, end date, products and recent orders; activate or change plans
+- Set each store's **Discover category** and show or hide it on Discover
+- **New store alerts** on the admin's phone
 
 **Payment methods:** bank transfer (BIBD, BIBD VCard, Baiduri, TAIB, Standard
 Chartered) and cash on delivery. Online card and e-wallet payments (Pocket,
@@ -39,7 +53,9 @@ Visa/Mastercard) have been removed.
 - **Vercel** hosting; the production branch is `master`
 - **Resend** for emails (seller verification, subscription updates)
 - **Web Push** (`web-push`, VAPID) for seller and shopper notifications
-- **sharp** to turn store logos into square app icons
+- **sharp** to turn store logos into square app icons, and to compress preview cards and posters
+- **next/og** (Satori) to draw link-preview cards and story posters, with the Inter font embedded (`lib/og/fonts.ts`, OFL licence)
+- **qrcode** for the QR code on story posters
 
 ## Project structure
 
@@ -47,7 +63,10 @@ Visa/Mastercard) have been removed.
 app/
   [slug]/                      Storefront: store, category and product pages
   dashboard/                   Seller dashboard
-  admin/                       Admin seller list and plan activation (ADMIN_EMAILS only)
+    setup/                     Setup guide for stores that can't take orders yet
+    poster/                    Story poster maker
+  admin/                       Admin: sellers, plans, Discover categories (ADMIN_EMAILS only)
+  discover/                    Public list of NodeBN stores
   upgrade/                     Public plans page
   api/
     checkout/                  Places orders; prices are calculated here, on the server
@@ -55,6 +74,12 @@ app/
     orders/[id]/notify/        Sends the shopper a notification about an order's status
     cron/plans/                Daily plan check: reminders and expiry (Vercel Cron)
     admin/plans/               Admin: activate or remove a seller's plan
+    admin/store/               Admin: a store's Discover category and visibility
+    admin/push/                Admin: new store alerts on/off for this device
+    og/                        Link-preview images (1200×630 JPEG) for stores and products
+    poster/                    Story posters (1080×1920) of the seller's own products
+    fulfilment-settings/       The seller's order dates, times and cut-off
+    orders/updates/            Which of the seller's orders have customer updates on
     revalidate/                Refreshes a store's cached pages (store owner only)
     push/                      Turn alerts on/off, test alert, public key, shopper subscribe
     manifest/[slug]/           Web app manifest for each store
@@ -64,11 +89,25 @@ app/
   legal/                       Terms of service, refund policy, privacy policy
 components/
   storefront/                  Store UI: checkout, order confirmation, order-updates prompt, quiet refresh
-  dashboard/                   Seller UI: orders, products, payments, order alerts card
+  dashboard/                   Seller UI: orders, products, payments, order dates, setup guide, checklist
+  dashboard/nav/               Floating bar, More sheet and section list
+  admin/                       Admin seller list and admin bar (install, alerts, sign out)
+  discover/                    Discover list with search and category chips
+  poster/                      Story poster maker page
   install-prompt.tsx           "Add to home screen" banner on phones
 lib/
   pricing.ts                   Server-side order pricing (products, variants, services, promos)
   plans.ts                     Plan prices, limits, features and expiry rule (one source for everything)
+  fulfilment.ts                Order date rules (open dates, cut-off, times), shared by settings, checkout and server
+  store-fulfilment.ts          A store's order dates, loaded on the server
+  link-preview.ts              Open Graph / Twitter tags for shared links
+  poster/                      Story poster drawing and options
+  store-categories.ts          Discover categories
+  setup.ts                     Which stores need the setup guide
+  banks.ts                     Payment methods and their logos
+  safe-next.ts                 Only follow "next=" redirects to pages on this site
+  admin.ts, admin-emails.ts    Who is an admin (ADMIN_EMAILS)
+  admin-alerts.ts              New store alerts to admins
   store-plan.ts                A store's current plan for storefront pages (cached per request)
   refresh-store.ts             Refreshes a store's cached pages after edits, orders and order changes
   order-notify.ts              Wording and sending of shopper order-status notifications
@@ -80,7 +119,8 @@ lib/
 public/
   sw.js                        Service worker: offline page and push notifications
   manifest.json                NodeBN's own app manifest (opens /dashboard)
-  icons/                       NodeBN app and tab icons
+  admin.webmanifest            The NodeBN Admin app (opens /admin)
+  icons/                       NodeBN app and tab icons, and admin-* icons
 supabase/
   setup.sql                    Original schema
   migrations/                  Database changes, in order (see below)
@@ -148,8 +188,12 @@ The schema started from `supabase/setup.sql`. Later changes are in
 | `20261222010000_fix_order_stock_variant_id.sql` | Fixes the stock functions for `order_items.variant_id` being text on production |
 | `20261222020000_plan_expiry.sql` | Adds reminder tracking to `subscriptions` and `activate_plan(email, plan, months)` |
 | `20261223000000_free_pro_business.sql` | Plans become free / pro / business, allows status `expired`, adds `is_trial` and `free_alerts`, a 14-day Pro trial for new sign-ups, and `admin_seller_list()` |
+| `20261223010000_discover.sql` | Adds `stores.category` (a checked list) and `stores.show_in_discover` |
+| `20261223020000_admin_push.sql` | Adds `admin_push_subscriptions` (admin devices for new store alerts), server only |
+| `20261223030000_poster_usage.sql` | Adds `poster_usage` (counts Free plans' weekly poster), server only |
+| `20261223040000_order_dates.sql` | Adds `available_dates` and `time_slots` to `store_fulfillment_settings`, server only |
 
-All seven are applied to the production database. To run one, paste it into
+All eleven are applied to the production database. To run one, paste it into
 Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
 
 To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
@@ -184,12 +228,31 @@ These were put in place after a security review. Keep them when changing the cod
   (`lib/admin.ts`, `ADMIN_EMAILS`), never only in the browser. The public (anon) and logged-in roles can't run them.
 - **Shoppers are never blocked** by a seller's plan. Limits only stop sellers
   adding more in the dashboard.
+- **Server-only tables** (RLS on, browser access revoked; reached only through
+  checked API routes): `order_push_subscriptions`, `admin_push_subscriptions`,
+  `poster_usage`, `store_fulfillment_settings`, `push_config`.
+- **The server decides at order time:** "Powered by NodeBN" in the WhatsApp
+  message follows the store's plan *now*, and scheduled orders are re-checked
+  against the seller's open dates and times (`lib/fulfilment.ts`), so an old
+  open page can't get around either.
+- **Admin pages** (`/admin`, `/api/admin/*`) send `no-store`, `X-Frame-Options:
+  DENY`, `frame-ancestors 'none'`, `no-referrer` and `noindex` (`next.config.mjs`).
+  The installable admin app holds no data: every visit re-checks the login and
+  `ADMIN_EMAILS`. Admin alerts re-check `ADMIN_EMAILS` on every send.
+- **Logins only redirect within the site:** `safeNext()` is used by the login
+  form and `/auth/callback`; `https://x.com`, `//x.com` and `@x.com` go to the
+  dashboard instead.
+- **Images are only fetched from this project's storage** for preview cards and
+  posters (`/api/og`, `/api/poster`), with a timeout and a size cap.
 
 ## Push notifications
 
-- **Seller alerts:** a seller taps **Turn on order alerts** in the dashboard.
-  Each new order sends "💰 New order #… · BND …" with the details to that
-  seller's devices only.
+- **Seller alerts** (Pro and Business): a seller taps **Turn on order alerts** in
+  the dashboard. Each new order sends "💰 New order #… · BND …" with the details
+  to that seller's devices only. On Free the card offers the upgrade instead.
+- **Admin alerts:** in the admin app, **Get new store alerts** sends
+  "🆕 New store: <name>" whenever a store is created (all three sign-up paths).
+  Separate from seller alerts on the same device.
 - **Shopper alerts:** after ordering, the confirmation offers **Notify me about
   this order**. When the seller changes the status, the shopper gets a
   notification with the order number. Devices are unlinked once the order is
@@ -218,6 +281,7 @@ dashboard checks, storefront and admin page all read from it.
 | Payment methods | 1 | All | All |
 | New-order phone alerts | – | ✅ | ✅ |
 | Sales tab | – | ✅ | ✅ |
+| Story posters | 1 a week, "Made with NodeBN" | Unlimited | Unlimited |
 | "Powered by NodeBN" | Shown | Hidden | Hidden |
 | Support | WhatsApp | WhatsApp | Priority |
 
@@ -266,9 +330,64 @@ notification, a phone alert and an email:
 Each message is sent once. Running the job again sends nothing new. If
 `CRON_SECRET` is set in Vercel, only Vercel's scheduler can run the job.
 
+## Seller dashboard
+
+`components/dashboard/dashboard-client.tsx`, with the floating bar and More sheet
+in `components/dashboard/nav/`. Rules that keep it instant; keep them:
+
+- **Switching sections never asks the server.** It uses
+  `window.history.pushState` (`/dashboard?tab=<section>`), not `router.push`,
+  and there's no loading pause. Back/forward are handled with `popstate`.
+- **Sections stay mounted** once opened (`hidden`, not unmounted), so lists,
+  filters, typed text and scroll are kept. Each section loads its data the
+  first time it's opened.
+- **Links to `/dashboard?tab=…` inside the dashboard** are caught and switch
+  sections instead of reloading. Use plain links; no special code needed.
+- `?tab=` values: `orders` (default), `products`, `sales`, `settings` (Store),
+  `categories`, `services`, `promos`, `payments`, `upgrade`. Old links keep working.
+- **Don't add `contain: layout`** to the dashboard layout or its wrappers: it
+  pins `position: fixed` elements (the floating bar, the + button) to the page
+  instead of the screen.
+- **Touch targets:** `globals.css` makes buttons and fields at least 44×44 px on
+  touch screens, except tick boxes and radio buttons (their rows give the tap area).
+- The floating bar fits a 320 px iPhone SE; pages have bottom padding so
+  nothing ends up under it.
+
+## Discover and link previews
+
+- **Discover** (`/discover`, rebuilt every 5 minutes and right after an admin
+  change) lists active stores with `show_in_discover`, a WhatsApp number and at
+  least one product. Sellers choose their category and can hide their store in
+  Store settings; the admin can do both in `/admin`.
+- **Link previews:** store, category, product, home and Discover pages have
+  Open Graph and Twitter tags. Images come from `/api/og` as small JPEGs
+  (~20–50 KB). The image address includes the last edit time (`v=`), so a new
+  photo or price gives a new preview instead of WhatsApp's cached one.
+
+## Order dates
+
+For products with **"Customers choose a date & time"**, sellers set dates in
+**Store → Order dates**: a calendar (up to a year ahead), "Every <weekday> for
+N weeks", time slots (7 AM–10 PM, every 30 minutes) and a cut-off ("1 day
+before at 6 PM"). With **"Customers can only choose these dates"** on, checkout
+shows only open dates as buttons; off, any date from today. Rules are in
+`lib/fulfilment.ts` (Brunei time) and used by the settings card, the checkout
+and `/api/checkout`.
+
+## Story posters
+
+`/dashboard/poster` (also the **Poster** button on each product): Bold, Clean,
+Festive (Hari Raya or Chinese New Year) and Menu (up to 4 products), with a
+label and optional price. Colours come from the product photo; every poster has
+the store logo, link and a QR code. **Create poster** then **Share to Status /
+Story**: two taps, because iPhone Safari only opens the share menu straight
+from a tap. Free plans get one poster a week (`poster_usage`).
+
 ## App install (PWA)
 
 - `public/manifest.json` is NodeBN's own app, which opens the dashboard.
+- `public/admin.webmanifest` is the separate **NodeBN Admin** app (dark icon with
+  an orange ADMIN label), linked only from `/admin`.
 - Each store has its own manifest at `/api/manifest/<slug>`. Its icons come from
   the store's uploaded logo via `/api/store-icon/<slug>`, falling back to the
   NodeBN icon.
@@ -323,5 +442,12 @@ if the new code depends on it, and check `security_check.sql` afterwards.
   store's codes. Validation already happens on the server.
 - The Orders tab loads every order with its items at once. That's fine at
   today's volume; it should page through orders on the server as stores grow.
-- Most stores have no orders yet. A "get your first order" checklist in the
-  dashboard would help sellers get started.
+- **Plan emails** (reminders, "plan activated") send from `noreply@nodebn.com`,
+  which isn't a verified Resend domain; switch them to `hello@nodebn.store`.
+- **`/debug`** is a public debug page; remove it.
+- Order **date and time** aren't shown in the seller's phone alert or the
+  Orders tab yet (they are in the WhatsApp message and saved on the order).
+- Checkout's open dates don't refresh while the page stays open (the server
+  still refuses closed dates).
+- Previews share the production database; a separate Supabase project for
+  previews would keep test data out of real dashboards.
