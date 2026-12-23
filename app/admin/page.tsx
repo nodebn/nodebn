@@ -31,7 +31,7 @@ export default async function AdminPage() {
   const db = getServerSupabase();
   const [{ data, error }, { data: storeRows }] = await Promise.all([
     db.rpc("admin_seller_list"),
-    db.from("stores").select("owner_id, category, show_in_discover"),
+    db.from("stores").select("owner_id, category, show_in_discover, is_verified"),
   ]);
   if (error) {
     return <p className="p-6 text-red-600">Could not load sellers: {error.message}</p>;
@@ -43,7 +43,7 @@ export default async function AdminPage() {
       <AdminSellers
         sellers={((data ?? []) as SellerRow[]).map((s) => {
           const st = (storeRows ?? []).find((r) => r.owner_id === s.user_id);
-          return { ...s, category: (st?.category as string | null) ?? null, show_in_discover: st ? st.show_in_discover !== false : true };
+          return { ...s, category: (st?.category as string | null) ?? null, show_in_discover: st ? st.show_in_discover !== false : true, is_verified: st?.is_verified === true };
         })}
       />
     </div>

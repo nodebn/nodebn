@@ -109,6 +109,14 @@ export function hasOrderAlerts(plan: string | null | undefined, freeAlerts?: boo
   return getPlan(plan).orderAlerts || Boolean(freeAlerts);
 }
 
+/**
+ * The Verified tick shows on Pro and Business stores the admin has checked.
+ * On Free it's hidden (the check is kept, and shows again after upgrading).
+ */
+export function showsVerifiedTick(plan: string | null | undefined, isVerified: boolean | null | undefined): boolean {
+  return Boolean(isVerified) && !getPlan(plan).showsBranding;
+}
+
 export function hasSalesSummary(plan: string | null | undefined): boolean {
   return getPlan(plan).salesSummary;
 }
@@ -136,6 +144,7 @@ export function planFeatures(plan: string | null | undefined): string[] {
   ];
   if (p.orderAlerts) features.push("📲 New-order alerts on your phone");
   if (p.salesSummary) features.push("Sales summary: revenue, best sellers, CSV export");
+  if (!p.showsBranding) features.push("✓ Verified tick next to your store name, once NodeBN has checked your store");
   features.push(p.showsBranding ? "1 story poster a week" : "Unlimited story posters for Status & Stories");
   features.push(p.showsBranding ? "“Powered by NodeBN” on your store" : "No “Powered by NodeBN” branding");
   features.push(p.prioritySupport ? "Priority WhatsApp support" : "WhatsApp support");

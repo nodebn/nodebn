@@ -8,7 +8,7 @@ import { refreshStorePages } from "@/lib/refresh-store";
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
 
-/** Set a store's Discover category and visibility. Admins only (ADMIN_EMAILS). */
+/** Set a store's Discover category, visibility and Verified tick. Admins only (ADMIN_EMAILS). */
 export async function POST(request: NextRequest) {
   const admin = await getAdminUser();
   if (!admin) return NextResponse.json({ error: "Not allowed" }, { status: 403, headers: noStore });
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Choose a store." }, { status: 400, headers: noStore });
   }
 
-  const update: { category?: string | null; show_in_discover?: boolean } = {};
+  const update: { category?: string | null; show_in_discover?: boolean; is_verified?: boolean } = {};
   if ("category" in (body ?? {})) {
     const c = body.category;
     if (c !== null && !STORE_CATEGORIES.some((x) => x.id === c)) {
@@ -28,13 +28,14 @@ export async function POST(request: NextRequest) {
     update.category = c;
   }
   if (typeof body?.showInDiscover === "boolean") update.show_in_discover = body.showInDiscover;
+  if (typeof body?.verified === "boolean") update.is_verified = body.verified;
   if (!Object.keys(update).length) return NextResponse.json({ error: "Nothing to change." }, { status: 400, headers: noStore });
 
   const { data, error } = await getServerSupabase()
     .from("stores")
     .update({ ...update, updated_at: new Date().toISOString() })
     .eq("owner_id", userId)
-    .select("slug, category, show_in_discover")
+    .select("slug, category, show_in_discover, is_verified")
     .maybeSingle();
   if (error || !data) {
     if (error) console.error("admin store update:", error.message);
@@ -45,5 +46,5 @@ export async function POST(request: NextRequest) {
   revalidatePath("/discover");
   if (data.slug) refreshStorePages(data.slug);
   console.log(`admin ${admin.id} set store ${data.slug}:`, update);
-  return NextResponse.json({ ok: true, category: data.category ?? null, show_in_discover: data.show_in_discover }, { headers: noStore });
+  return NextResponse.json({ ok: true, category: data.category ?? null, show_in_discover: data.show_in_discover, is_verified: data.is_verified === true }, { headers: noStore });
 }

@@ -24,6 +24,7 @@ export type SellerRow = {
   last_order: string | null;
   category?: string | null;
   show_in_discover?: boolean;
+  is_verified?: boolean;
 };
 
 type Filter = "all" | "paid" | "trial" | "ending" | "free" | "nocat";
@@ -129,7 +130,7 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
   };
 
   const [rowState, setRowState] = useState<Record<string, string>>({});
-  const saveStore = async (s: SellerRow, change: { category?: string | null; showInDiscover?: boolean }) => {
+  const saveStore = async (s: SellerRow, change: { category?: string | null; showInDiscover?: boolean; verified?: boolean }) => {
     setRowState((r) => ({ ...r, [s.user_id]: "Saving…" }));
     try {
       const res = await fetch("/api/admin/store", {
@@ -140,7 +141,7 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Could not save.");
-      setSellers((list) => list.map((x) => (x.user_id === s.user_id ? { ...x, category: json.category, show_in_discover: json.show_in_discover } : x)));
+      setSellers((list) => list.map((x) => (x.user_id === s.user_id ? { ...x, category: json.category, show_in_discover: json.show_in_discover, is_verified: json.is_verified } : x)));
       setRowState((r) => ({ ...r, [s.user_id]: "Saved ✓" }));
       setTimeout(() => setRowState((r) => ({ ...r, [s.user_id]: "" })), 2500);
     } catch (e) {
@@ -234,6 +235,24 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
                     >
                       {s.show_in_discover !== false ? "✓ On Discover" : "Hidden from Discover"}
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={s.is_verified === true}
+                      onClick={() => {
+                        if (s.is_verified || confirm(`Show the Verified tick on ${s.store_name ?? "this store"}? Only for stores you have checked are real.`)) {
+                          void saveStore(s, { verified: !s.is_verified });
+                        }
+                      }}
+                      className={`h-8 rounded-md border px-2 text-xs ${
+                        s.is_verified ? "border-sky-600 bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200" : "text-muted-foreground"
+                      }`}
+                      title="Verified tick next to the store name"
+                    >
+                      {s.is_verified ? "✓ Verified" : "Verify store"}
+                    </button>
+                    {s.is_verified && plan === "free" ? (
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300" title="The tick only shows on Pro and Business">Tick hidden on Free</span>
+                    ) : null}
                   </div>
                 )}
                 <div className="flex items-center gap-2">
