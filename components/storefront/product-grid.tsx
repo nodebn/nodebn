@@ -1,36 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Image from 'next/image';
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { Package, ShoppingBag, Check, ChevronRight, Search } from "lucide-react";
+import { Package, Plus, Search, X } from "lucide-react";
 
 import { useCart } from "@/hooks/useCart";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { AspectRatio } from "@/components/ui/aspect-ratio";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-
-import { formatMoney } from "@/lib/format";
 import { slugify } from "@/lib/slugify";
-
-
-
+import { activeVariants, isLowStock, isSoldOut } from "@/lib/stock";
 import { cn } from "@/lib/utils";
+import { quickAdd, type ShopProduct } from "@/components/storefront/product-options";
+import { ProductSheet, priceLabel, shownBadge } from "@/components/storefront/product-sheet";
 
 export type StorefrontProduct = {
   id: string;
@@ -65,128 +45,205 @@ type ProductGridProps = {
   isCategoryPage?: boolean;
 };
 
-function primaryImage(product: StorefrontProduct) {
-  const sorted = [...product.product_images].sort(
-    (a, b) => a.sort_order - b.sort_order,
-  );
-  return sorted[0]?.url ?? null;
+const OTHER = "More products";
+const PREVIEW = 4;
+
+function toShop(p: StorefrontProduct): ShopProduct {
+  return {
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    description: p.description,
+    price_cents: p.price_cents,
+    currency: p.currency,
+    stock_quantity: p.stock_quantity,
+    badge_text: p.badge_text,
+    images: [...p.product_images].sort((a, b) => a.sort_order - b.sort_order).map((i) => i.url),
+    product_variants: p.product_variants,
+  };
 }
 
-export function ProductGrid({
-  storeId,
-  products,
+/** Seller's own order first (1, 2, …), then newest. */
+function bySellerOrder(a: StorefrontProduct, b: StorefrontProduct) {
+  const aAuto = !a.sort_order;
+  const bAuto = !b.sort_order;
+  if (aAuto && bAuto) return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  if (aAuto) return 1;
+  if (bAuto) return -1;
+  return (a.sort_order || 0) - (b.sort_order || 0);
+}
+
+function ProductCard({
+  product,
   storeSlug,
-  categories: propCategories,
-  isCategoryPage = false,
-}: ProductGridProps) {
-  const { items, addItem } = useCart();
-  const router = useRouter();
+  onOpen,
+  onPlus,
+  priority,
+}: {
+  product: ShopProduct;
+  storeSlug: string;
+  onOpen: (p: ShopProduct) => void;
+  onPlus: (p: ShopProduct) => void;
+  priority?: boolean;
+}) {
+  const soldOut = isSoldOut(product);
+  const badge = shownBadge(product.badge_text) ?? (isLowStock(product) ? "Few left" : null);
+  const options = activeVariants(product).length;
+  return (
+    <li className="min-w-0">
+      <div className="group relative h-full overflow-hidden rounded-2xl bg-white ring-1 ring-black/[0.06] transition active:scale-[0.985] dark:bg-zinc-900 dark:ring-white/[0.08]">
+        <a
+          href={`/${storeSlug}/${product.slug}`}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            e.preventDefault();
+            onOpen(product);
+          }}
+          className="block focus-visible:outline-none"
+          aria-label={`${product.name}, ${priceLabel(product)}${soldOut ? ", sold out" : ""}`}
+        >
+          <div className="relative aspect-square bg-zinc-100 dark:bg-zinc-800">
+            {product.images[0] ? (
+              <Image
+                src={product.images[0]}
+                alt=""
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 220px"
+                className={cn("object-cover", soldOut && "grayscale opacity-60")}
+                priority={priority}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center">
+                <Package className="size-9 text-zinc-400" aria-hidden />
+              </div>
+            )}
+            {soldOut ? (
+              <span className="absolute left-2 top-2 rounded-full bg-zinc-900/85 px-2 py-0.5 text-[10.5px] font-bold text-white">Sold out</span>
+            ) : badge ? (
+              <span className="absolute left-2 top-2 max-w-[75%] truncate rounded-full bg-white/95 px-2 py-0.5 text-[10.5px] font-bold text-orange-700 shadow-sm">{badge}</span>
+            ) : null}
+          </div>
+          <div className="px-3 pb-3 pt-2.5">
+            <h3 className="line-clamp-2 text-[13.5px] font-semibold leading-snug text-zinc-900 dark:text-zinc-50">{product.name}</h3>
+            <p className="mt-0.5 text-[13px] font-medium tabular-nums text-zinc-700 dark:text-zinc-300">{priceLabel(product)}</p>
+            {options > 1 ? <p className="text-[11.5px] text-zinc-500">{options} options</p> : null}
+          </div>
+        </a>
+        {!soldOut ? (
+          // Sits over the photo's corner; outside the link so it never opens the product by mistake.
+          <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+            <button
+              type="button"
+              onClick={() => onPlus(product)}
+              aria-label={options > 0 ? `Choose ${product.name} options` : `Add ${product.name} to cart`}
+              className="pointer-events-auto absolute bottom-2 right-2 flex size-9 items-center justify-center rounded-full bg-zinc-900 text-white shadow-lg shadow-black/25 ring-2 ring-white transition active:scale-90 dark:bg-white dark:text-zinc-900 dark:ring-zinc-900"
+            >
+              <Plus className="size-5" strokeWidth={2.5} />
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
 
-  // Load product pages before they're tapped, like big online shops do:
-  // the first few once the page is idle, any other the moment it's touched.
-  const prefetchProduct = (productSlug: string) => router.prefetch(`/${storeSlug}/${productSlug}`);
+export function ProductGrid({ storeId, products, storeSlug, categories: propCategories, isCategoryPage = false }: ProductGridProps) {
+  const cart = useCart();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<ShopProduct | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [activeChip, setActiveChip] = useState<string>("all");
+  const pushed = useRef(false);
+
+  const shop = useMemo(() => products.map(toShop), [products]);
+  const bySlug = useMemo(() => new Map(shop.map((p) => [p.slug, p])), [shop]);
+  const shopById = useMemo(() => new Map(shop.map((p) => [p.id, p])), [shop]);
+
+  // ?product=<slug> opens the sheet, so the phone's Back button closes it.
+  const syncFromUrl = useCallback(() => {
+    const slug = new URLSearchParams(window.location.search).get("product");
+    setOpen(slug ? bySlug.get(slug) ?? null : null);
+    if (!slug) pushed.current = false;
+  }, [bySlug]);
   useEffect(() => {
-    const first = products.slice(0, 8);
-    const run = () => first.forEach((p) => router.prefetch(`/${storeSlug}/${p.slug}`));
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
-    if (w.requestIdleCallback) {
-      const id = w.requestIdleCallback(run);
-      return () => w.cancelIdleCallback?.(id);
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, [syncFromUrl]);
+
+  const openProduct = useCallback((p: ShopProduct) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("product", p.slug);
+    window.history.pushState(null, "", url.pathname + url.search + url.hash);
+    pushed.current = true;
+    setOpen(p);
+  }, []);
+
+  const closeProduct = useCallback(() => {
+    setOpen(null);
+    if (pushed.current) {
+      pushed.current = false;
+      window.history.back();
+    } else {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("product")) {
+        url.searchParams.delete("product");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
     }
-    const t = setTimeout(run, 1500);
-    return () => clearTimeout(t);
-  }, [products, router, storeSlug]);
+  }, []);
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const onPlus = useCallback(
+    (p: ShopProduct) => {
+      if (activeVariants(p).length > 0) return openProduct(p);
+      quickAdd(storeId, p, cart);
+    },
+    [cart, openProduct, storeId],
+  );
 
-  // Filter and sort products
-  const filteredAndSortedProducts = useMemo(() => {
-    let filtered = products;
-
-    // Search filter (name priority)
-    if (searchQuery.trim()) {
-      filtered = filtered.filter(product =>
-        product.name.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+  const groups = useMemo(() => {
+    const map = new Map<string, StorefrontProduct[]>();
+    for (const p of products) {
+      const name = p.categories?.name || OTHER;
+      if (!map.has(name)) map.set(name, []);
+      map.get(name)!.push(p);
     }
-
-    // Sort by name
-    filtered.sort((a, b) => a.name.localeCompare(b.name));
-
-    return filtered;
-  }, [products, searchQuery]);
-  const [showAddedDialog, setShowAddedDialog] = useState(false);
-
-
-
-
-  // Helper function to check if a product has any stock (including variants)
-  const hasStock = (product: StorefrontProduct) => {
-    // If product has variants, check if any variant has stock
-    if (product.product_variants.length > 0) {
-      return product.product_variants.some(variant =>
-        variant.is_active && (variant.stock_quantity === null || variant.stock_quantity > 0)
-      );
-    }
-    // Otherwise check main product stock
-    return product.stock_quantity === null || product.stock_quantity > 0;
-  };
-
-  // Helper function to get display price (handles variants)
-  const getDisplayPrice = (product: StorefrontProduct) => {
-    if (product.product_variants.length > 0) {
-      const activeVariants = product.product_variants.filter(v => v.is_active);
-      if (activeVariants.length === 0) return formatMoney(product.price_cents, product.currency);
-
-      const lowestPrice = Math.min(...activeVariants.map(v => v.price_cents));
-      return `From ${formatMoney(lowestPrice, product.currency)}`;
-    }
-    return formatMoney(product.price_cents, product.currency);
-  };
-
-  const groupedProducts = useMemo(() => {
-    console.log('[storefront] Grouping products:', {
-      totalProducts: products.length,
-      sampleProduct: products[0] ? {
-        id: products[0].id,
-        name: products[0].name,
-        category: products[0].categories?.name || 'none'
-      } : null
+    map.forEach((list) => list.sort(bySellerOrder));
+    const order = new Map((propCategories ?? []).map((c) => [c.name, c.sort_order]));
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === OTHER) return 1;
+      if (b === OTHER) return -1;
+      return (order.get(a) ?? 0) - (order.get(b) ?? 0) || a.localeCompare(b);
     });
+  }, [products, propCategories]);
 
-    const groups: Record<string, StorefrontProduct[]> = {};
-    for (const product of products) {
-      const catName = product.categories?.name || "Uncategorized";
-      if (!groups[catName]) groups[catName] = [];
-      groups[catName].push(product);
-    }
-    // Sort products within each group: custom order (1,2,...) first asc, then auto (0) by created_at desc
-    for (const cat in groups) {
-      groups[cat].sort((a, b) => {
-        const aIsAuto = a.sort_order === 0;
-        const bIsAuto = b.sort_order === 0;
-        if (aIsAuto && bIsAuto) return new Date(b.created_at).getTime() - new Date(a.created_at).getTime(); // newer first for auto
-        if (aIsAuto) return 1;
-        if (bIsAuto) return -1;
-        return (a.sort_order || 0) - (b.sort_order || 0);
-      });
-    }
-    return groups;
-  }, [products]);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter((p) => p.name.toLowerCase().includes(q) || (p.description ?? "").toLowerCase().includes(q) || (p.categories?.name ?? "").toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [products, query]);
 
-  const categoryNames = useMemo(() => {
-    const sortOrderMap = propCategories?.reduce((map, cat) => {
-      map[cat.name] = cat.sort_order;
-      return map;
-    }, {} as Record<string, number>) || {};
-    return Object.keys(groupedProducts).sort((a, b) => {
-      const aOrder = sortOrderMap[a] ?? 0;
-      const bOrder = sortOrderMap[b] ?? 0;
-      if (a === "Uncategorized") return 1;
-      if (b === "Uncategorized") return -1;
-      return aOrder - bOrder || a.localeCompare(b);
-    });
-  }, [groupedProducts, propCategories]);
+  // Highlight the chip of the section on screen.
+  useEffect(() => {
+    if (isCategoryPage || query) return;
+    const els = groups.map(([name]) => document.getElementById(`category-${slugify(name)}`)).filter(Boolean) as HTMLElement[];
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActiveChip(top.target.id.replace("category-", ""));
+      },
+      { rootMargin: "-90px 0px -60% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [groups, isCategoryPage, query]);
+
+  const card = (p: StorefrontProduct, i: number) => (
+    <ProductCard key={p.id} product={shopById.get(p.id) ?? toShop(p)} storeSlug={storeSlug} onOpen={openProduct} onPlus={onPlus} priority={i < 4} />
+  );
 
   if (products.length === 0) {
     return (
@@ -195,366 +252,132 @@ export function ProductGrid({
           <Package className="size-7 text-muted-foreground/60" aria-hidden />
         </div>
         <p className="text-sm font-medium text-foreground/80">Coming soon</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          No products yet. Check back soon.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">No products yet. Check back soon.</p>
       </div>
     );
   }
 
-
+  const chipNames = groups.map(([name]) => name);
+  const gridClass = "grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4";
 
   return (
-    <div className="space-y-8">
-      {/* Search and Filters */}
-      <div className="space-y-4">
-        <div className="flex justify-center">
-          <div className="relative w-full max-w-md">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-            <Input
-              type="text"
-              placeholder="Search products..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 border-gray-300 rounded-lg"
-            />
-          </div>
-        </div>
-
+    <div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
+        <input
+          type="search"
+          inputMode="search"
+          placeholder={`Search ${products.length} product${products.length === 1 ? "" : "s"}`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search products"
+          className="h-11 w-full rounded-2xl border border-zinc-200 bg-white pl-10 pr-10 text-base outline-none transition placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 sm:text-sm"
+        />
+        {query ? (
+          <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500">
+            <X className="size-4" />
+          </button>
+        ) : null}
       </div>
 
-      {/* Categories or Search Results */}
-      {searchQuery.trim() ? (
-        // Search mode: flat grid
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold">Search Results ({filteredAndSortedProducts.length} found)</h2>
-          {filteredAndSortedProducts.length === 0 ? (
-            <div className="text-center py-12">
-              <Package className="size-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-lg font-medium">No products found</p>
-              <p className="text-muted-foreground">Try adjusting your search or filters</p>
-            </div>
+      {!query && chipNames.length > 1 ? (
+        <nav
+          aria-label="Categories"
+          className="sticky top-0 z-20 -mx-4 mt-2 flex gap-2 overflow-x-auto bg-[hsl(var(--background))]/90 px-4 py-2.5 backdrop-blur-xl [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
+        >
+          {isCategoryPage ? (
+            <Link href={`/${storeSlug}`} className="shrink-0 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 py-2 text-[13px] font-medium dark:border-zinc-700 dark:bg-zinc-900">
+              All
+            </Link>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-              {filteredAndSortedProducts.map((product) => {
-                const src = primaryImage(product);
-                return (
-                  <div key={product.id} className="min-w-0">
-                    <Card
-                      className={cn(
-                        "h-full min-h-[400px] overflow-hidden border-0 bg-white/90 shadow-md shadow-black/[0.06] ring-1 ring-black/[0.06] transition-shadow duration-300 dark:bg-zinc-900/80 dark:shadow-black/30 dark:ring-white/[0.08] cursor-pointer flex flex-col active:scale-[0.98] transition-transform",
-                        "hover:shadow-lg hover:shadow-black/[0.08] dark:hover:shadow-black/40",
-                      )}
-                      onClick={() => router.push(`/${storeSlug}/${product.slug}`)}
-                      onPointerEnter={() => prefetchProduct(product.slug)}
-                      onTouchStart={() => prefetchProduct(product.slug)}
-                    >
-                      <div className="relative">
-                        <div
-                          className="w-full aspect-square relative bg-muted rounded-t-lg overflow-hidden"
-                          style={{ aspectRatio: '1 / 1' }}
-                        >
-                        {src ? (
-                          <>
-                            <Image
-                              src={src}
-                              alt={product.name}
-                              fill
-                              className="object-cover"
-                            />
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
-                          </>
-                        ) : (
-                          <Package
-                            className="size-10 text-muted-foreground/45"
-                            aria-hidden
-                          />
-                        )}
-                        {product.badge_text && (
-                          <div
-                            className={`absolute top-2 left-2 px-2.5 py-1 rounded-xl text-xs font-bold uppercase border font-mono tracking-[0.05em] ${
-                              product.badge_style === 'warning'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : product.badge_style === 'positive'
-                                ? 'bg-green-50 text-green-700 border-green-200'
-                                : 'bg-gray-50 text-gray-700 border-gray-200'
-                            }`}
-                          >
-                            {product.badge_text}
-                          </div>
-                        )}
-                        </div>
-                      </div>
-                      <CardContent className="flex-1 flex flex-col p-4">
-                         <h3 className="font-semibold text-sm leading-tight line-clamp-3 mb-2 text-foreground">
-                           {product.name}
-                         </h3>
-                         <p className="text-sm text-muted-foreground line-clamp-3 mb-3 flex-1">
-                           {product.description}
-                         </p>
-                         <div className="mb-3">
-                           <span className="font-bold text-sm tabular-nums">
-                             {getDisplayPrice(product)}
-                           </span>
-                         </div>
-                         <div className="flex justify-center mt-auto">
-                             <Button
-                               size="sm"
-                               className="h-8 px-3 gap-1 bg-blue-600 hover:bg-blue-700 text-white border-0 rounded-md transition-colors"
-                               disabled={!hasStock(product)}
-                               onClick={(e) => {
-                                 e.stopPropagation();
-                                 if (!hasStock(product)) {
-                                   alert('This item is out of stock');
-                                   return;
-                                 }
+            <button
+              type="button"
+              onClick={() => {
+                setActiveChip("all");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-medium transition",
+                activeChip === "all" ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
+              )}
+            >
+              All
+            </button>
+          )}
+          {(isCategoryPage ? (propCategories ?? []).map((c) => c.name) : chipNames).map((name) => {
+            const id = slugify(name);
+            const on = activeChip === id;
+            const cls = cn(
+              "shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-medium transition",
+              on ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900",
+            );
+            return isCategoryPage ? (
+              <Link key={name} href={`/${storeSlug}/categories/${encodeURIComponent(name)}`} className={cls}>
+                {name}
+              </Link>
+            ) : (
+              <button
+                key={name}
+                type="button"
+                className={cls}
+                onClick={() => {
+                  setActiveChip(id);
+                  const el = document.getElementById(`category-${id}`);
+                  if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 64, behavior: "smooth" });
+                }}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </nav>
+      ) : (
+        <div className="h-3" />
+      )}
 
-                                 if (product.product_variants.length > 0) {
-                                   // For products with variants, go to detail page
-                                   router.push(`/${storeSlug}/${product.slug}`);
-                                   return;
-                                 }
-
-                                 // For simple products, check stock considering cart and add to cart
-                                 const currentQty = items.find(i => i.productId === product.id && !i.variant_id)?.quantity || 0;
-                                 const availableStock = product.stock_quantity;
-                                 console.log('[storefront] Stock check: product', product.id, 'currentQty', currentQty, 'availableStock', availableStock, 'condition', availableStock !== null && currentQty + 1 > availableStock);
-                                 if (availableStock !== null && currentQty + 1 > availableStock) {
-
-                                   console.log('Triggering not enough stock alert');
-                                   alert('Not enough stock for this item');
-                                   return;
-                                 }
-
-                                 addItem(storeId, {
-                                   productId: product.id,
-                                   name: product.name,
-                                   slug: product.slug,
-                                   price_cents: product.price_cents,
-                                   currency: product.currency,
-                                   imageUrl: src,
-                                   variant_id: null,
-                                   variant_name: null,
-                                   quantity: 1,
-                                 });
-                                 setShowAddedDialog(true);
-                                 setTimeout(() => setShowAddedDialog(false), 2000);
-                               }}
-                             >
-                             {product.product_variants.length > 0 ? 'Select Options' : (hasStock(product) ? 'Add' : 'Out of Stock')}
-                             <ShoppingBag className="size-3 flex-shrink-0" aria-hidden />
-                           </Button>
-                         </div>
-                      </CardContent>
-                     </Card>
-                   </div>
-                );
-              })}
+      {query ? (
+        <section className="mt-3" aria-live="polite">
+          <h2 className="mb-3 text-sm font-semibold text-zinc-600 dark:text-zinc-300">
+            {results.length} result{results.length === 1 ? "" : "s"} for “{query.trim()}”
+          </h2>
+          {results.length ? (
+            <ul className={gridClass}>{results.map(card)}</ul>
+          ) : (
+            <div className="py-12 text-center">
+              <Package className="mx-auto mb-3 size-10 text-zinc-300" aria-hidden />
+              <p className="font-medium">No products found</p>
+              <p className="text-sm text-muted-foreground">Try another word</p>
             </div>
           )}
-        </div>
+        </section>
       ) : (
-        // Normal mode: categories
-        <>
-          {propCategories && propCategories.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-2">
-          {propCategories
-            .sort((a, b) => a.sort_order - b.sort_order)
-            .map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => {
-                const element = document.getElementById(`category-${slugify(cat.name)}`);
-                element?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className="whitespace-nowrap px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg"
-            >
-              {cat.name}
-            </button>
-          ))}
+        <div className="space-y-7">
+          {groups.map(([name, list]) => {
+            const showAll = isCategoryPage || expanded[name] || list.length <= PREVIEW;
+            const shown = showAll ? list : list.slice(0, PREVIEW);
+            return (
+              <section key={name} id={`category-${slugify(name)}`} className="scroll-mt-20">
+                <div className="mb-2.5 flex items-baseline justify-between">
+                  <h2 className="text-[17px] font-bold tracking-tight">{name}</h2>
+                  <span className="text-xs text-zinc-500">{list.length} item{list.length === 1 ? "" : "s"}</span>
+                </div>
+                <ul className={gridClass}>{shown.map(card)}</ul>
+                {!showAll ? (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((x) => ({ ...x, [name]: true }))}
+                    className="mt-3 flex h-11 w-full items-center justify-center rounded-2xl border border-zinc-200 bg-white text-sm font-semibold transition active:scale-[0.99] dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    Show all {list.length} in {name}
+                  </button>
+                ) : null}
+              </section>
+            );
+          })}
         </div>
       )}
-      {/* Show categorized products first */}
-      {categoryNames.filter(catName => catName !== "Uncategorized").map((catName) => {
-        const prods = groupedProducts[catName];
-        const displayedProds = isCategoryPage ? prods : prods.slice(0, 4);
-        const hasMore = prods.length > 4;
-        return (
-          <Card key={catName} id={`category-${slugify(catName)}`} className="bg-white border-gray-200 rounded-2xl p-6 space-y-4 group">
-            <h3 className="font-bold text-lg text-foreground">{catName}</h3>
-            <ul className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {displayedProds.map((product) => {
-          const src = primaryImage(product);
-          return (
-            <li key={product.id} className="min-w-0">
-              <Card
-                className={cn(
-                  "h-full min-h-[400px] overflow-hidden border-0 bg-white/90 shadow-md shadow-black/[0.06] ring-1 ring-black/[0.06] transition-shadow duration-300 dark:bg-zinc-900/80 dark:shadow-black/30 dark:ring-white/[0.08] cursor-pointer flex flex-col active:scale-[0.98] transition-transform",
-                  "hover:shadow-lg hover:shadow-black/[0.08] dark:hover:shadow-black/40",
-                  // Better mobile touch feedback
-                  "sm:hover:scale-100 active:scale-[0.98]",
-                )}
-                style={{ contain: 'layout' }}
-                onClick={() => router.push(`/${storeSlug}/${product.slug}`)}
-                      onPointerEnter={() => prefetchProduct(product.slug)}
-                      onTouchStart={() => prefetchProduct(product.slug)}
-              >
-                 <CardHeader className="p-0">
-                   <AspectRatio ratio={1}>
-                     <div
-                       className={cn(
-                         "relative flex h-full w-full items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 dark:from-zinc-800 dark:to-zinc-900",
-                         src && "from-zinc-50 to-zinc-100 dark:from-zinc-800 dark:to-zinc-800",
-                       )}
-                       style={{ aspectRatio: '1 / 1' }}
-                     >
-                         {src ? (
-                           <>
-                              <Image
-                                src={src}
-                                alt={product.name}
-                                fill
-                                className="object-cover"
-                              />
-                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
 
-                          </>
-                        ) : (
-                          <Package
-                            className="size-10 text-muted-foreground/45"
-                            aria-hidden
-                          />
-                        )}
-                        {product.badge_text && (
-                          <div
-                            className={`absolute top-2 left-2 px-2.5 py-1 rounded-xl text-xs font-bold uppercase border font-mono tracking-[0.05em] ${
-                              product.badge_style === 'warning'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : product.badge_style === 'positive'
-                                ? 'bg-green-50 text-green-700 border-green-200'
-                                : 'bg-gray-50 text-gray-700 border-gray-200'
-                            }`}
-                          >
-                            {product.badge_text}
-                          </div>
-                        )}
-                      </div>
-                    </AspectRatio>
-                  </CardHeader>
-                  <div className="space-y-1.5 px-3 pt-3 sm:px-4 sm:pt-4">
-                    {product.categories?.name ? (
-                      <Badge
-                        variant="secondary"
-                        className="w-fit max-w-full truncate border-0 bg-zinc-100/90 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        {product.categories.name}
-                      </Badge>
-                    ) : null}
-                    <CardTitle className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug sm:text-base">
-                      {product.name}
-                    </CardTitle>
-                    {product.description ? (
-                      <CardDescription className="line-clamp-2 text-xs leading-relaxed sm:text-sm">
-                        {product.description}
-                      </CardDescription>
-                     ) : null}
-                   </div>
-                   <CardContent className="flex flex-col gap-2 px-3 pb-4 pt-0 sm:px-4 sm:pb-5 flex-1">
-                    <div className="flex-1">
-                         <p className="text-[0.9375rem] font-semibold tabular-nums tracking-tight text-foreground sm:text-base">
-                           {getDisplayPrice(product)}
-                         </p>
-                    </div>
-
-
-
-                      <Button
-                      type="button"
-                      size="sm"
-                      className="flex items-center justify-between gap-2 rounded-xl text-xs sm:text-sm font-semibold shadow-sm mt-auto px-4 py-2 truncate"
-                      disabled={!hasStock(product)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-
-                        // If product has variants, redirect to product page for selection
-                        if (product.product_variants.length > 0) {
-                          router.push(`/${storeSlug}/${product.slug}`);
-                          return;
-                        }
-
-                        // For simple products, check stock considering cart and add to cart
-                              const currentQty = items.find(i => i.productId === product.id && !i.variant_id)?.quantity || 0;
-                              const availableStock = product.stock_quantity;
-                              console.log('[storefront] Stock check: product', product.id, 'currentQty', currentQty, 'availableStock', availableStock, 'condition', availableStock !== null && currentQty + 1 > availableStock);
-                              if (availableStock !== null && currentQty + 1 > availableStock) {
-                                console.log('Triggering not enough stock alert');
-                                alert('Not enough stock for this item');
-                                return;
-                              }
-
-                        addItem(storeId, {
-                          productId: product.id,
-                          name: product.name,
-                          slug: product.slug,
-                          price_cents: product.price_cents,
-                          currency: product.currency,
-                          imageUrl: src,
-                          variant_id: null,
-                          variant_name: null,
-                          quantity: 1,
-                        });
-                        setShowAddedDialog(true);
-                        setTimeout(() => setShowAddedDialog(false), 2000);
-                      }}
-                    >
-                      {product.product_variants.length > 0 ? 'Select Options' : (hasStock(product) ? 'Add' : 'Out of Stock')}
-                      <ShoppingBag className="size-4 ml-1 sm:ml-2 flex-shrink-0" aria-hidden />
-                    </Button>
-                  <span className="sr-only">
-                    Product {product.slug} in store {storeSlug}
-                  </span>
-                </CardContent>
-                </Card>
-              </li>
-            );
-              })}
-            </ul>
-            {!isCategoryPage && hasMore && (
-              <div className="flex justify-center pt-3 border-t border-gray-100/50 mt-4">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 px-4 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-gray-50/80 active:bg-gray-100/80 transition-all duration-200 gap-2 group rounded-lg"
-                  asChild
-                >
-                  <Link
-                    href={`/${storeSlug}/categories/${encodeURIComponent(catName)}`}
-                    className="flex items-center gap-2"
-                    aria-label={`View all ${prods.length} products in ${catName} category`}
-                    prefetch={false} // Avoid prefetching category pages to save bandwidth
-                  >
-                    <span>View all {prods.length} products</span>
-                    <ChevronRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-active:scale-95" />
-                  </Link>
-                </Button>
-              </div>
-            )}
-          </Card>
-        );
-      })}
-        </>
-      )}
-
-      <Dialog open={showAddedDialog} onOpenChange={setShowAddedDialog}>
-        <DialogContent className="sm:max-w-[300px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-green-600">
-              <Check className="h-5 w-5" />
-              Added to Cart
-            </DialogTitle>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
+      <ProductSheet storeId={storeId} product={open} onClose={closeProduct} />
     </div>
   );
 }

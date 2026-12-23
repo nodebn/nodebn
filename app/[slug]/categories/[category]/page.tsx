@@ -9,7 +9,8 @@ import { Checkout } from "@/components/storefront/checkout";
 import { FloatingCart } from "@/components/storefront/floating-cart";
 import { ProductGrid } from "@/components/storefront/product-grid";
 import { StoreHeader } from "@/components/storefront/store-header";
-import { AuthStatus } from "@/components/auth-status";
+import { getStoreHighlights } from "@/lib/store-highlights";
+import { Toaster } from "@/components/storefront/toast";
 import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
@@ -245,7 +246,7 @@ export default async function CategoryPage({ params }: PageProps) {
   }, {} as Record<string, string>);
   const products = await getProductsForCategory(store.id, decodedCategory, categoryMap);
 
-  const fulfilment = await fulfilmentPromise;
+  const [fulfilment, highlights] = await Promise.all([fulfilmentPromise, getStoreHighlights(store.id)]);
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
@@ -253,12 +254,10 @@ export default async function CategoryPage({ params }: PageProps) {
         name={store.name}
         description={store.description}
         logo_url={store.logo_url}
-
+        highlights={highlights}
       />
-      <div className="mx-auto max-w-6xl px-4 py-2 text-center">
-        <AuthStatus />
-      </div>
-      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8" style={{ contain: 'layout' }}>
+      <Toaster />
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-3 sm:px-6 sm:pt-6 lg:pb-10">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
           <div className="min-w-0 flex-1">
             <h2 className="sr-only">Products in {decodedCategory}</h2>
@@ -270,7 +269,7 @@ export default async function CategoryPage({ params }: PageProps) {
               isCategoryPage={true}
             />
           </div>
-          <aside id="store-checkout" className="w-full shrink-0 lg:sticky lg:top-6 lg:w-[min(100%,380px)]">
+          <aside id="store-checkout" className="w-full shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:w-[min(100%,380px)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[20px] lg:pr-1">
             <Checkout
               storeId={store.id}
               storeName={store.name}

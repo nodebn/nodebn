@@ -4,26 +4,18 @@ import { showsBranding } from "@/lib/plans";
 import { EMPTY_SETTINGS, bruneiToday, dateLabel, openDates, slotLabel, timeSlots, type FulfilmentSettings } from "@/lib/fulfilment";
 import { OrderPlacedDialog } from "@/components/storefront/order-placed-dialog";
 import { saveLastOrder } from "@/lib/last-order";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import Image from 'next/image';
 import { ErrorBoundary } from "@/components/ui/error-boundary";
-import { useDebounce } from "@/hooks/useDebounce";
-import { MessageCircle, Minus, Plus, Trash2, Tag, X } from "lucide-react";
+import { Minus, Plus, Trash2, Tag, X } from "lucide-react";
 
 // Simplified checkout - no mobile-specific debugging needed
 
-import { BRAND_NAME } from "@/lib/brand";
 import { useCart, type CartLine } from "@/hooks/useCart";
 import { formatMoney } from "@/lib/format";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { type CustomerDetails } from "@/app/actions";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -41,6 +33,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
+import { toast } from "@/components/storefront/toast";
 
 const BANK_LOGOS: Record<string, string> = {
   'Baiduri Bank': '/images/banks/baiduri.svg',
@@ -55,13 +48,6 @@ const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
 
 function digitsOnly(whatsappNumber: string) {
   return whatsappNumber.replace(/\D/g, "");
-}
-
-function formatTime(time: string): string {
-  const [hours, minutes] = time.split(':').map(Number);
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const displayHours = hours % 12 || 12;
-  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
 }
 
 /**
@@ -241,19 +227,75 @@ type PaymentMethod = {
   account_holder: string;
 };
 
+const SHOPPER_KEY = "nodebn:shopper";
+
+export type PlacedOrder = {
+  orderId: string;
+  whatsappUrl: string;
+  totalCents: number;
+  currency: string;
+  deliveryName: string | null;
+  payment: { bankName: string; accountNumber: string; accountHolder: string } | null;
+};
+
 type ProductStockData = {
   stock_quantity: number | null;
   product_variants: { id: string; stock_quantity: number | null }[];
 };
 
+function Box({ id, title, error, action, children }: { id?: string; title: string; error?: string | false; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section
+      id={id}
+      className={cn(
+        "scroll-mt-20 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10",
+        error && "ring-2 ring-red-500",
+      )}
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-[15px] font-semibold">{title}</h3>
+        {action}
+      </div>
+      {children}
+      {error ? <p className="mt-2 text-[13px] font-medium text-red-600">{error}</p> : null}
+    </section>
+  );
+}
+
+function ChoiceRow({ on, onClick, children, role = "radio" }: { on: boolean; onClick: () => void; children: React.ReactNode; role?: string }) {
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-checked={on}
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99]",
+        on
+          ? "border-zinc-900 bg-zinc-50 shadow-[inset_0_0_0_1px_rgb(24,24,27)] dark:border-white dark:bg-zinc-800 dark:shadow-[inset_0_0_0_1px_white]"
+          : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900",
+      )}
+    >
+      {children}
+      <span
+        aria-hidden
+        className={cn(
+          "ml-auto size-5 shrink-0 rounded-full border-2 transition-all",
+          on ? "border-[6px] border-zinc-900 dark:border-white" : "border-zinc-300 dark:border-zinc-600",
+        )}
+      />
+    </button>
+  );
+}
+
 const CustomerCard = memo(function CustomerCard({
   name,
   setName,
   whatsappCountry,
-  setWhatsappCountry,
   whatsappNumberInput,
   setWhatsappNumberInput,
   validationErrors,
+  remembered,
 }: {
   name: string;
   setName: (value: string) => void;
@@ -262,58 +304,51 @@ const CustomerCard = memo(function CustomerCard({
   whatsappNumberInput: string;
   setWhatsappNumberInput: (value: string) => void;
   validationErrors: string[];
+  remembered: boolean;
 }) {
+  const nameErr = validationErrors.includes("name");
+  const phoneErr = validationErrors.includes("whatsapp");
   return (
-    <Card className={cn("rounded-xl bg-white border-gray-200", validationErrors.includes("name") && "border-red-500")} style={{ contain: 'layout' }}>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-normal">Customer</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="customer-name" className="text-sm font-normal">
-            Name <span className="text-red-500">*</span>
-          </Label>
+    <Box id="checkout-details" title="Your details" error={nameErr ? "Please enter your name." : phoneErr ? "Please enter a 7-digit Brunei number." : false}>
+      <div className="space-y-2.5">
+        <div>
+          <Label htmlFor="customer-name" className="sr-only">Name</Label>
           <Input
             id="customer-name"
             name="name"
             autoComplete="name"
-            placeholder="Jane Doe"
+            placeholder="Your name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border-gray-300 text-base min-h-[44px]"
+            className={cn("h-12 rounded-xl border-zinc-200 text-base dark:border-zinc-700", nameErr && "border-red-500")}
             inputMode="text"
             autoCapitalize="words"
             autoCorrect="off"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="customer-whatsapp" className="text-sm font-normal">
-            WhatsApp number <span className="text-red-500">*</span>
-          </Label>
-          <div className="flex gap-2">
-            <Select value={whatsappCountry} onValueChange={setWhatsappCountry}>
-              <SelectTrigger className="w-20 rounded-lg border-gray-300">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="+673">+673</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              id="customer-whatsapp"
-              name="whatsapp"
-              placeholder="Phone number"
-              value={whatsappNumberInput}
-              onChange={(e) => setWhatsappNumberInput(e.target.value)}
-              className="flex-1 rounded-lg border-gray-300 text-gray-500 text-base min-h-[44px]"
-              inputMode="tel"
-              autoComplete="tel"
-              type="tel"
-            />
-          </div>
+        <div className={cn("flex h-12 items-center overflow-hidden rounded-xl border border-zinc-200 bg-white focus-within:ring-2 focus-within:ring-ring dark:border-zinc-700 dark:bg-zinc-950", phoneErr && "border-red-500")}>
+          <span className="flex h-full items-center gap-1.5 border-r border-zinc-200 px-3 text-[15px] text-zinc-600 dark:border-zinc-700 dark:text-zinc-300" aria-hidden>
+            🇧🇳 {whatsappCountry}
+          </span>
+          <Label htmlFor="customer-whatsapp" className="sr-only">WhatsApp number</Label>
+          <input
+            id="customer-whatsapp"
+            name="whatsapp"
+            placeholder="WhatsApp number"
+            value={whatsappNumberInput}
+            onChange={(e) => setWhatsappNumberInput(e.target.value)}
+            className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none"
+            inputMode="tel"
+            autoComplete="tel-national"
+            type="tel"
+            maxLength={12}
+          />
         </div>
-      </CardContent>
-    </Card>
+        <p className="text-xs text-zinc-500">
+          {remembered ? "✓ Saved on this phone from your last order" : "The store replies to this number on WhatsApp. Saved on this phone for next time."}
+        </p>
+      </div>
+    </Box>
   );
 });
 
@@ -328,94 +363,57 @@ const ItemsCard = memo(function ItemsCard({
   validationErrors: string[];
   productStocks: Record<string, ProductStockData>;
 }) {
-  const handleDecrease = useCallback((productId: string, quantity: number, variantId?: string | null) => {
-    setQuantity(productId, quantity - 1, variantId);
-  }, [setQuantity]);
-
-  const handleIncrease = useCallback((productId: string, quantity: number, variantId?: string | null) => {
-    const prod = productStocks[productId];
-    if (!prod) return;
-    const stock = variantId ? (prod.product_variants.find(v => v.id === variantId)?.stock_quantity ?? null) : prod.stock_quantity;
-    if (stock !== null && quantity + 1 > stock) {
-      alert('Not enough stock for this item');
-      return;
-    }
-    setQuantity(productId, quantity + 1, variantId);
-  }, [setQuantity, productStocks]);
-
-  const handleRemove = useCallback((productId: string, variantId?: string | null) => {
-    setQuantity(productId, 0, variantId);
-  }, [setQuantity]);
-
+  const stockOf = (line: CartLine) => {
+    const prod = productStocks[line.productId];
+    if (!prod) return undefined; // not loaded yet
+    if (!line.variant_id) return prod.stock_quantity;
+    const v = prod.product_variants.find((x) => x.id === line.variant_id);
+    return v ? v.stock_quantity : 0; // null = unlimited; a removed option has none left
+  };
+  const count = cartForThisStore.reduce((n, l) => n + l.quantity, 0);
   return (
-    <Card className={cn("rounded-xl bg-white border-gray-200", validationErrors.includes("items") && "border-red-500")} style={{ contain: 'layout' }}>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-normal">
-          Items <span className="text-red-500">*</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {cartForThisStore.length === 0 ? (
-          <p className="text-sm text-gray-500">No items yet.</p>
-        ) : (
-          <ul className="space-y-3">
-            {cartForThisStore.map((line) => (
-              <li key={line.productId + (line.variant_id || '')} className="flex items-center gap-3 rounded-lg border bg-gray-50 px-3 py-3 border-gray-200">
-                <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
-                  {line.imageUrl ? (
-                    <Image src={line.imageUrl} alt={line.name} fill className="object-cover" />
-                  ) : (
-                    <span className="text-xs text-gray-400">Img</span>
-                  )}
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-sm">{line.name}</p>
-                  <p className="text-sm text-gray-600">{formatMoney(line.price_cents, line.currency)}</p>
-                  <div className="flex items-center gap-2 mt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-8 rounded border-gray-300"
-                      onClick={handleDecrease.bind(null, line.productId, line.quantity, line.variant_id)}
-                    >
-                      <Minus className="size-3" />
-                    </Button>
-                    <span className="text-sm tabular-nums min-w-[2ch] text-center">{line.quantity}</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-8 rounded border-gray-300"
-                      disabled={
-                        (() => {
-                          const prod = productStocks[line.productId];
-                          if (!prod) return true; // Disable until stock data loads
-                          const stock = line.variant_id ? (prod.product_variants.find(v => v.id === line.variant_id)?.stock_quantity ?? null) : prod.stock_quantity;
-                          return stock !== null && line.quantity >= stock;
-                        })()
-                      }
-                      onClick={handleIncrease.bind(null, line.productId, line.quantity, line.variant_id)}
-                    >
-                      <Plus className="size-3" />
-                    </Button>
-                  </div>
-                </div>
-                <Button
+    <Box id="checkout-items" title={`Your order${count ? ` · ${count} item${count === 1 ? "" : "s"}` : ""}`} error={validationErrors.includes("items") && "Add something to your cart first."}>
+      <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+        {cartForThisStore.map((line) => {
+          const stock = stockOf(line);
+          const atMax = stock === undefined || (stock !== null && line.quantity >= stock);
+          return (
+            <li key={line.productId + (line.variant_id || '')} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+              <div className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800">
+                {line.imageUrl ? <Image src={line.imageUrl} alt="" fill sizes="48px" className="object-cover" /> : null}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{line.name}</p>
+                <p className="truncate text-xs text-zinc-500">
+                  {line.variant_name ? `${line.variant_name} · ` : ""}{formatMoney(line.price_cents, line.currency)}
+                  {stock !== undefined && stock !== null && stock <= 3 ? <span className="font-semibold text-orange-600"> · {stock} left</span> : null}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center rounded-full border border-zinc-200 dark:border-zinc-700">
+                <button
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-gray-400 hover:text-red-500"
-                  onClick={handleRemove.bind(null, line.productId, line.variant_id)}
+                  aria-label={line.quantity === 1 ? `Remove ${line.name}` : `Fewer ${line.name}`}
+                  onClick={() => setQuantity(line.productId, line.quantity - 1, line.variant_id)}
+                  className="flex size-8 items-center justify-center rounded-full text-zinc-700 active:scale-90 dark:text-zinc-200"
                 >
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+                  {line.quantity === 1 ? <Trash2 className="size-3.5" /> : <Minus className="size-3.5" />}
+                </button>
+                <span className="min-w-[2ch] text-center text-sm font-semibold tabular-nums">{line.quantity}</span>
+                <button
+                  type="button"
+                  aria-label={`More ${line.name}`}
+                  disabled={atMax}
+                  onClick={() => setQuantity(line.productId, line.quantity + 1, line.variant_id)}
+                  className="flex size-8 items-center justify-center rounded-full text-zinc-700 active:scale-90 disabled:opacity-30 dark:text-zinc-200"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Box>
   );
 });
 
@@ -435,46 +433,32 @@ const ServiceCard = memo(function ServiceCard({
   validationErrors: string[];
   currency?: string;
 }) {
+  const icon = (n: string) => (/pick|collect|ambil/i.test(n) ? "📍" : /online|digital|code|email/i.test(n) ? "⚡" : "🚚");
   return (
-    <Card className={cn("rounded-xl bg-white border-gray-200", validationErrors.includes("service") && "border-red-500")} style={{ contain: 'layout' }}>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-normal">
-          Delivery option <span className="text-red-500">*</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="space-y-3">
-          {loaded && services.length === 0 ? (
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              This store hasn&apos;t set up delivery or pickup yet, so orders can&apos;t be placed here. Please message the store on WhatsApp to order.
-            </p>
-          ) : services.length === 0 ? (
-            <>
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-            </>
-          ) : (
-            services.map((service) => (
-              <div
-                key={service.id}
-                className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 bg-white cursor-pointer"
-                onClick={() => setSelectedService(service.id)}
-              >
-                <div className="mt-1 w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
-                  {selectedService === service.id && <div className="w-2 h-2 rounded-full bg-black"></div>}
-                </div>
-                <div className="flex-1">
-                  <div className="font-normal">{service.name}</div>
-                  <p className="text-sm text-gray-500 mt-1">{service.description}</p>
-                  <p className="text-sm font-medium mt-1">{formatMoney(service.fee_cents, currency)}</p>
-                </div>
-              </div>
-            ))
-          )}
+    <Box id="checkout-service" title="Delivery option" error={validationErrors.includes("service") && "Choose how you'll get your order."}>
+      {loaded && services.length === 0 ? (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          This store hasn&apos;t set up delivery or pickup yet, so orders can&apos;t be placed here. Please message the store on WhatsApp to order.
+        </p>
+      ) : services.length === 0 ? (
+        <div className="space-y-2"><Skeleton className="h-14 w-full rounded-2xl" /><Skeleton className="h-14 w-full rounded-2xl" /></div>
+      ) : (
+        <div role="radiogroup" aria-label="Delivery option" className="space-y-2">
+          {services.map((service) => (
+            <ChoiceRow key={service.id} on={selectedService === service.id} onClick={() => setSelectedService(service.id)}>
+              <span className="text-lg" aria-hidden>{icon(service.name)}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{service.name}</span>
+                <span className="block text-xs text-zinc-500">
+                  {service.fee_cents > 0 ? formatMoney(service.fee_cents, currency) : "Free"}
+                  {service.description ? ` · ${service.description}` : ""}
+                </span>
+              </span>
+            </ChoiceRow>
+          ))}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </Box>
   );
 });
 
@@ -489,144 +473,45 @@ const PaymentCard = memo(function PaymentCard({
   setSelectedPayment: (value: string) => void;
   validationErrors: string[];
 }) {
+  const chosen = payments.find((p) => p.id === selectedPayment);
   return (
-    <Card className={cn("rounded-xl bg-white border-gray-200", validationErrors.includes("payment") && "border-red-500")} style={{ contain: 'layout' }}>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-normal">
-          Payment Method <span className="text-red-500">*</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="space-y-3">
-          {payments.length === 0 ? (
-            <>
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </>
-          ) : (
-            payments.map((payment) => (
-              <div
-                key={payment.id}
-                className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer ${
-                  selectedPayment === payment.id
-                    ? "border-black bg-gray-50"
-                    : "border-gray-200 bg-white"
-                }`}
-                onClick={() => setSelectedPayment(payment.id)}
-              >
-                <div className="mt-1 w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
-                  {selectedPayment === payment.id && (
-                    <div className="w-2 h-2 rounded-full bg-black"></div>
-                  )}
-                </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      {payment.bank_name === 'Cash Upon Delivery' ? '💵' : (
-                        <img
-                          src={BANK_LOGOS[payment.bank_name]}
-                          alt={payment.bank_name}
-                          className="w-7 h-7 object-contain"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      )}
-                      <p className="font-medium">{payment.bank_name}</p>
-                    </div>
-                  {payment.bank_name !== 'Cash Upon Delivery' && (
-                    <>
-                      <p className="text-sm text-gray-600">
-                        {payment.bank_name === 'BIBD VCARD' ? 'Phone' : 'Account'}: {payment.account_number}
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        Holder: {payment.account_holder}
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+    <Box id="checkout-payment" title="Pay by" error={validationErrors.includes("payment") && "Choose how you'll pay."}>
+      {payments.length === 0 ? (
+        <div className="space-y-2"><Skeleton className="h-14 w-full rounded-2xl" /></div>
+      ) : (
+        <div role="radiogroup" aria-label="Payment method" className="space-y-2">
+          {payments.map((payment) => {
+            const cod = payment.bank_name === "Cash Upon Delivery";
+            return (
+              <ChoiceRow key={payment.id} on={selectedPayment === payment.id} onClick={() => setSelectedPayment(payment.id)}>
+                {cod ? (
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-lg" aria-hidden>💵</span>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={BANK_LOGOS[payment.bank_name]}
+                    alt=""
+                    className="size-9 shrink-0 rounded-xl bg-white object-contain ring-1 ring-black/5"
+                    onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
+                  />
+                )}
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{cod ? "Cash on delivery" : `${payment.bank_name === "Bank Islam Brunei Darussalam" ? "BIBD" : payment.bank_name} transfer`}</span>
+                  <span className="block truncate text-xs text-zinc-500">{cod ? "Pay when you receive it" : `${payment.bank_name === "BIBD VCARD" ? "VCard" : "Account"} ${payment.account_number}`}</span>
+                </span>
+              </ChoiceRow>
+            );
+          })}
         </div>
-        {selectedPayment && (
-          <div className="rounded-lg bg-blue-50 border border-blue-200 p-3">
-            <p className="text-sm text-blue-800 font-medium mb-2">Payment Instructions:</p>
-            <ol className="text-sm text-blue-800 space-y-1 list-decimal list-inside">
-              {(() => {
-                const payment = payments.find(p => p.id === selectedPayment);
-                if (payment?.bank_name === 'Cash Upon Delivery') {
-                  return (
-                    <>
-                      <li>Click &ldquo;Order on WhatsApp&rdquo; below to send order details</li>
-                      <li>Discuss Delivery fee with seller in the WhatsApp chat</li>
-                      <li>Pay in Cash upon delivery to the delivery person</li>
-                    </>
-                  );
-                } else {
-                  return (
-                    <>
-                      <li>Click &ldquo;Order on WhatsApp&rdquo; below to send order details</li>
-                      <li>
-                        {payment?.bank_name === 'BIBD VCARD'
-                          ? 'Transfer the amount to the selected VCARD account'
-                          : 'Transfer the amount to the selected bank account'
-                        }
-                      </li>
-                      <li>After payment, send receipt screenshot in the WhatsApp chat</li>
-                    </>
-                  );
-                }
-              })()}
-            </ol>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-});
-
-const SummaryCard = memo(function SummaryCard({
-  subtotal,
-  serviceFee,
-  totalForDisplay,
-  currency,
-  cartForThisStore,
-}: {
-  subtotal: number;
-  serviceFee: number;
-  totalForDisplay: number;
-  currency: string;
-  cartForThisStore: CartLine[];
-}) {
-  return (
-    <Card className="rounded-xl bg-white border-gray-200" style={{ contain: 'layout' }}>
-      <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-bold">Order Summary</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        <div className="flex justify-between text-sm">
-          <span>Items ({cartForThisStore.reduce((sum, item) => sum + item.quantity, 0)})</span>
-          <span>{formatMoney(subtotal, currency)}</span>
-        </div>
-        <div className="flex justify-between text-sm">
-          <span>Others</span>
-          <span>{formatMoney(0, currency)}</span>
-        </div>
-        <div className="flex justify-between text-sm">
-          <span>Delivery</span>
-          <span>{formatMoney(serviceFee, currency)}</span>
-        </div>
-        <div className="border-t border-dotted border-gray-300 my-2"></div>
-        <div className="flex justify-between text-sm">
-          <span>Subtotal</span>
-          <span>{formatMoney(subtotal + serviceFee, currency)}</span>
-        </div>
-        <div className="flex justify-between font-bold text-lg">
-          <span>Total</span>
-          <span>{formatMoney(totalForDisplay, currency)}</span>
-        </div>
-      </CardContent>
-    </Card>
+      )}
+      {chosen ? (
+        <p className="mt-3 rounded-xl bg-zinc-50 px-3 py-2.5 text-xs leading-relaxed text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+          {chosen.bank_name === "Cash Upon Delivery"
+            ? "After placing your order, send it on WhatsApp and arrange delivery with the store. Pay cash when you receive it."
+            : "After placing your order you'll see the account details with copy buttons. Transfer, then send the order and your receipt on WhatsApp."}
+        </p>
+      ) : null}
+    </Box>
   );
 });
 
@@ -649,9 +534,9 @@ const CheckoutInner = memo(function Checkout({
   const [name, setName] = useState("");
   const [whatsappCountry, setWhatsappCountry] = useState("+673");
   const [whatsappNumberInput, setWhatsappNumberInput] = useState("");
-  const debouncedName = useDebounce(name, 300);
-  const debouncedWhatsapp = useDebounce(whatsappNumberInput, 300);
-  const [selectedService, setSelectedService] = useState("pickup");
+  const [selectedService, setSelectedService] = useState("");
+  const [remembered, setRemembered] = useState(false);
+  const [stockCheck, setStockCheck] = useState(0);
   const [promoCode, setPromoCode] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(0);
   const [promoApplied, setPromoApplied] = useState(false);
@@ -659,7 +544,7 @@ const CheckoutInner = memo(function Checkout({
   const [fulfilmentDate, setFulfilmentDate] = useState("");
   const [fulfilmentTime, setFulfilmentTime] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [placedOrder, setPlacedOrder] = useState<{ orderId: string; whatsappUrl: string } | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   // The store's plan, only used to decide on NodeBN branding.
@@ -743,8 +628,31 @@ const CheckoutInner = memo(function Checkout({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('submit', handleSubmit);
+      document.removeEventListener('click', handleClick);
     };
   }, [storeId]);
+
+  // Name and number from this shopper's last order on this phone (never stored on the server for this).
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SHOPPER_KEY) || "null") as { name?: string; phone?: string } | null;
+      if (saved?.name || saved?.phone) {
+        setName((n) => n || saved.name || "");
+        setWhatsappNumberInput((v) => v || saved.phone || "");
+        setRemembered(true);
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  // Only one way to get the order, or one way to pay: choose it for the shopper.
+  useEffect(() => {
+    if (services.length === 1 && !selectedService) setSelectedService(services[0].id);
+  }, [services, selectedService]);
+  useEffect(() => {
+    if (payments.length === 1 && !selectedPayment) setSelectedPayment(payments[0].id);
+  }, [payments, selectedPayment]);
 
   // Fetch product stock data for inventory validation
   useEffect(() => {
@@ -774,7 +682,24 @@ const CheckoutInner = memo(function Checkout({
     };
 
     fetchStocks();
-  }, [cartForThisStore]);
+  }, [cartForThisStore, stockCheck]);
+
+  // Keep the cart within what's actually left (live from the database): an
+  // item that sold out since it was added is removed, a short one reduced.
+  useEffect(() => {
+    for (const line of cartForThisStore) {
+      const prod = productStocks[line.productId];
+      if (!prod) continue;
+      // null = unlimited; an option the seller removed has none left.
+      const variant = line.variant_id ? prod.product_variants.find((v) => v.id === line.variant_id) : null;
+      const stock = line.variant_id ? (variant ? variant.stock_quantity : 0) : prod.stock_quantity;
+      if (stock !== null && line.quantity > stock) {
+        setQuantity(line.productId, Math.max(0, stock), line.variant_id);
+        const what = `${line.name}${line.variant_name ? ` (${line.variant_name})` : ""}`;
+        toast(stock <= 0 ? `${what} just sold out and was removed` : `Only ${stock} of ${what} left: cart updated`, "info");
+      }
+    }
+  }, [productStocks, cartForThisStore, setQuantity]);
 
   const selectedServiceData = services.find(s => s.id === selectedService);
   const serviceFee = selectedServiceData ? selectedServiceData.fee_cents : 0;
@@ -817,12 +742,6 @@ const CheckoutInner = memo(function Checkout({
 
 
 
-  const canSubmit =
-    cartForThisStore.length > 0 &&
-    debouncedName.trim().length > 0 &&
-    (whatsappCountry + debouncedWhatsapp.replace(/\D/g, '')).length === 11 &&
-    selectedService &&
-    selectedPayment;
 
   const handleCheckout = async () => {
     // SIMPLIFIED: Remove all mobile-specific logic that might cause issues
@@ -836,19 +755,32 @@ const CheckoutInner = memo(function Checkout({
       if (!selectedPayment || !payments.find(p => p.id === selectedPayment)) errors.push("payment");
       if (hasFulfilmentScheduling && (!fulfilmentDate || noDatesOpen)) errors.push("fulfilmentDate");
       if (hasFulfilmentScheduling && !fulfilmentTime) errors.push("fulfilmentTime");
+      if (cartForThisStore.length === 0) errors.unshift("items");
       setValidationErrors(errors);
 
-      if (!canSubmit || errors.length > 0) return;
+      if (errors.length > 0) {
+        // Take the shopper to the first thing that needs fixing.
+        // In the order the boxes appear on screen.
+        const visual = ["items", "service", "fulfilmentDate", "fulfilmentTime", "name", "whatsapp", "payment"];
+        const first = visual.find((k) => errors.includes(k)) ?? errors[0];
+        const target = {
+          items: "checkout-items", service: "checkout-service", fulfilmentDate: "checkout-date", fulfilmentTime: "checkout-date",
+          name: "checkout-details", whatsapp: "checkout-details", payment: "checkout-payment",
+        }[first];
+        const el = target ? document.getElementById(target) : null;
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 16, behavior: "smooth" });
+        return;
+      }
 
       setIsSubmitting(true);
       setError(null);
 
       const selectedServiceData = services.find(s => s.id === selectedService);
       const customer: CustomerDetails = {
-        name: debouncedName.trim(),
+        name: name.trim(),
         address: `${selectedServiceData?.name || "Delivery"}`,
         notes: `Delivery: ${selectedServiceData?.name || selectedService}`,
-        whatsapp: whatsappCountry + debouncedWhatsapp.replace(/\D/g, ''),
+        whatsapp: whatsappCountry + whatsappNumberInput.replace(/\D/g, ''),
         fulfilmentDate: hasFulfilmentScheduling ? fulfilmentDate || undefined : undefined,
         fulfilmentTime: hasFulfilmentScheduling ? fulfilmentTime || undefined : undefined,
       };
@@ -892,7 +824,9 @@ const CheckoutInner = memo(function Checkout({
       });
 
       if (!result.ok) {
-        const errorData = await result.json();
+        const errorData = await result.json().catch(() => ({}));
+        // Something sold out meanwhile: reload live stock so the cart is corrected.
+        if (result.status === 409) setStockCheck((n) => n + 1);
         throw new Error(errorData.error || 'Checkout failed');
       }
 
@@ -912,7 +846,21 @@ const CheckoutInner = memo(function Checkout({
         account_holder: selectedPaymentData.account_holder,
       } : undefined, typeof data.showBranding === 'boolean' ? data.showBranding : showsBranding(subscription.plan));
       if (waUrl && data.orderId) {
-        setPlacedOrder({ orderId: data.orderId, whatsappUrl: waUrl });
+        try {
+          localStorage.setItem(SHOPPER_KEY, JSON.stringify({ name: customer.name, phone: whatsappNumberInput.replace(/\D/g, "") }));
+        } catch {
+          /* storage unavailable */
+        }
+        setPlacedOrder({
+          orderId: data.orderId,
+          whatsappUrl: waUrl,
+          totalCents: totalForDisplay,
+          currency,
+          deliveryName: selectedServiceData?.name ?? null,
+          payment: selectedPaymentData
+            ? { bankName: selectedPaymentData.bank_name, accountNumber: selectedPaymentData.account_number, accountHolder: selectedPaymentData.account_holder }
+            : null,
+        });
         // The order is saved and its WhatsApp message is ready: empty the cart
         // so coming back from WhatsApp can't place the same order twice.
         clearCart();
@@ -925,220 +873,233 @@ const CheckoutInner = memo(function Checkout({
     }
   };
 
+  const empty = cartForThisStore.length === 0;
+  const steps = [
+    !empty,
+    !!services.find((sv) => sv.id === selectedService) && (!hasFulfilmentScheduling || (!!fulfilmentDate && !!fulfilmentTime)),
+    name.trim().length > 0 && (whatsappCountry + whatsappNumberInput.replace(/\D/g, "")).length === 11,
+    !!payments.find((pm) => pm.id === selectedPayment),
+  ];
+
   return (
     <ErrorBoundary
       fallback={
-        <div className="p-6 border border-red-200 bg-red-50 rounded-lg">
-          <h3 className="text-lg font-semibold text-red-800 mb-2">Checkout Error</h3>
-          <p className="text-red-600 mb-4">
-            There was a problem processing your order. This is often due to mobile browser behavior.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
-          >
-            Refresh Page
-          </button>
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
+          <h3 className="mb-2 text-lg font-semibold text-red-800">Checkout error</h3>
+          <p className="mb-4 text-red-600">Something went wrong. Your cart is kept; please refresh to try again.</p>
+          <button onClick={() => window.location.reload()} className="rounded-xl bg-red-600 px-4 py-2 text-white">Refresh page</button>
         </div>
       }
     >
-      <div className="space-y-6 font-sans">
+      <div className="font-sans">
         {cartStoreId !== null && cartStoreId !== storeId && items.length > 0 ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
-            Your cart is for another store. Add items here to start a new order.
+          <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
+            Your cart is for another store. Adding items here starts a new cart.
           </div>
         ) : null}
 
-      <form onSubmit={(e) => e.preventDefault()}>
-        <CustomerCard
-          name={name}
-          setName={setName}
-          whatsappCountry={whatsappCountry}
-          setWhatsappCountry={setWhatsappCountry}
-          whatsappNumberInput={whatsappNumberInput}
-          setWhatsappNumberInput={setWhatsappNumberInput}
-          validationErrors={validationErrors}
-        />
+        <div className="mb-3 flex items-end justify-between">
+          <h2 className="text-xl font-bold tracking-tight">Checkout</h2>
+          {!empty ? <span className="text-xs text-zinc-500">{steps.filter(Boolean).length} of 4 done</span> : null}
+        </div>
+        {!empty ? (
+          <div className="mb-3 flex gap-1.5" aria-hidden>
+            {steps.map((done, i) => (
+              <span key={i} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", done ? "bg-zinc-900 dark:bg-white" : "bg-zinc-200 dark:bg-zinc-800")} />
+            ))}
+          </div>
+        ) : null}
 
-        <ItemsCard
-          cartForThisStore={cartForThisStore}
-          setQuantity={setQuantity}
-          validationErrors={validationErrors}
-          productStocks={productStocks}
-        />
+        {empty ? (
+          <div id="checkout-items" className="rounded-[20px] bg-white px-5 py-8 text-center ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10">
+            <p className="text-3xl" aria-hidden>🛍️</p>
+            <p className="mt-2 font-semibold">Your cart is empty</p>
+            <p className="mt-1 text-sm text-zinc-500">Tap <span className="inline-flex size-5 items-center justify-center rounded-full bg-zinc-900 align-middle text-white dark:bg-white dark:text-zinc-900"><Plus className="size-3" /></span> on any product to add it.</p>
+          </div>
+        ) : (
+        <>
+        <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
+          <ItemsCard
+            cartForThisStore={cartForThisStore}
+            setQuantity={setQuantity}
+            validationErrors={validationErrors}
+            productStocks={productStocks}
+          />
 
-        <ServiceCard
-          services={services}
-          loaded={servicesLoaded}
-          selectedService={selectedService}
-          setSelectedService={setSelectedService}
-          validationErrors={validationErrors}
-          currency={currency}
-        />
+          <ServiceCard
+            services={services}
+            loaded={servicesLoaded}
+            selectedService={selectedService}
+            setSelectedService={setSelectedService}
+            validationErrors={validationErrors}
+            currency={currency}
+          />
 
-        {/* Fulfilment Scheduling - shown if any product has it enabled */}
-        {hasFulfilmentScheduling && (
-          <Card className={cn("rounded-xl bg-white border-gray-200", (validationErrors.includes("fulfilmentDate") || validationErrors.includes("fulfilmentTime")) && "border-red-500")} style={{ contain: 'layout' }}>
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg font-normal">When do you want your order?</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          {/* Fulfilment Scheduling - shown if any product has it enabled */}
+          {hasFulfilmentScheduling && (
+            <Box
+              id="checkout-date"
+              title="When do you want your order?"
+              error={(validationErrors.includes("fulfilmentDate") || validationErrors.includes("fulfilmentTime")) && "Choose a date and time."}
+            >
               {noDatesOpen ? (
-                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                   No dates are open for orders right now. Please message the store on WhatsApp to arrange a date.
                 </p>
               ) : (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="fulfilment-date">Date <span className="text-red-500">*</span></Label>
-                  {schedule.enabled ? (
-                    <div id="fulfilment-date" role="radiogroup" aria-label="Date" className={cn("flex flex-wrap gap-2", validationErrors.includes("fulfilmentDate") && "rounded-lg ring-1 ring-red-500 p-1")}>
-                      {scheduleDates.slice(0, 30).map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          role="radio"
-                          aria-checked={fulfilmentDate === d}
-                          onClick={() => setFulfilmentDate(d)}
-                          className={cn(
-                            "rounded-lg border px-3 py-2 text-sm",
-                            fulfilmentDate === d ? "border-orange-500 bg-orange-500 font-semibold text-white" : "border-gray-200 hover:bg-gray-50",
-                          )}
-                        >
-                          {dateLabel(d)}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <Input
-                      id="fulfilment-date"
-                      type="date"
-                      value={fulfilmentDate}
-                      onChange={(e) => setFulfilmentDate(e.target.value)}
-                      min={bruneiToday()}
-                      className={cn(validationErrors.includes("fulfilmentDate") && "border-red-500")}
-                    />
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="fulfilment-time">Time <span className="text-red-500">*</span></Label>
-                  <Select value={fulfilmentTime} onValueChange={setFulfilmentTime}>
-                    <SelectTrigger id="fulfilment-time" className={cn(validationErrors.includes("fulfilmentTime") && "border-red-500")}>
-                      <SelectValue placeholder="Select time" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {scheduleSlots.map((t) => (
-                        <SelectItem key={t} value={t}>{slotLabel(t)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        <PaymentCard
-          payments={payments}
-          selectedPayment={selectedPayment}
-          setSelectedPayment={setSelectedPayment}
-          validationErrors={validationErrors}
-        />
-      </form>
-
-      {/* Promo Code Card */}
-      <Card className="rounded-xl bg-white border-gray-200 border-t-2" style={{ contain: 'layout' }}>
-        <Accordion type="single" collapsible>
-          <AccordionItem value="promo">
-            <AccordionTrigger className="px-6 py-4 hover:no-underline">
-              <div className="flex items-center gap-3">
-                <Tag className="size-5 text-gray-400" />
-                <span className="text-lg font-normal">Promo code</span>
-              </div>
-            </AccordionTrigger>
-            <AccordionContent className="px-6 pb-4">
-              {promoApplied ? (
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{promoCode.toUpperCase()} applied</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-green-600">-{formatMoney(appliedDiscount, currency)}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 w-6 p-0 text-gray-500 hover:text-red-500"
-                      onClick={removePromo}
-                    >
-                      <X className="size-4" />
-                    </Button>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="fulfilment-date" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Date</Label>
+                    {schedule.enabled ? (
+                      <div id="fulfilment-date" role="radiogroup" aria-label="Date" className="flex flex-wrap gap-2">
+                        {scheduleDates.slice(0, 30).map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            role="radio"
+                            aria-checked={fulfilmentDate === d}
+                            onClick={() => setFulfilmentDate(d)}
+                            className={cn(
+                              "rounded-xl border px-3 py-2 text-sm transition active:scale-95",
+                              fulfilmentDate === d ? "border-zinc-900 bg-zinc-900 font-semibold text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900",
+                            )}
+                          >
+                            {dateLabel(d)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <Input
+                        id="fulfilment-date"
+                        type="date"
+                        value={fulfilmentDate}
+                        onChange={(e) => setFulfilmentDate(e.target.value)}
+                        min={bruneiToday()}
+                        className="h-12 rounded-xl text-base"
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="fulfilment-time" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Time</Label>
+                    <Select value={fulfilmentTime} onValueChange={setFulfilmentTime}>
+                      <SelectTrigger id="fulfilment-time" className="h-12 rounded-xl text-base">
+                        <SelectValue placeholder="Select time" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {scheduleSlots.map((t) => (
+                          <SelectItem key={t} value={t}>{slotLabel(t)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
-              ) : (
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Enter promo code"
-                    value={promoCode}
-                    onChange={(e) => setPromoCode(e.target.value)}
-                    className="rounded-lg border-gray-300 text-base min-h-[44px]"
-                    inputMode="text"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                  />
-                  <Button
-                    variant="outline"
-                    className="rounded-lg border-gray-300"
-                    onClick={applyPromo}
-                  >
-                    Apply
-                  </Button>
-                </div>
               )}
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </Card>
+            </Box>
+          )}
 
-      <div className="flex flex-col gap-4 pb-16">
-        <SummaryCard
-          subtotal={subtotal}
-          serviceFee={serviceFee}
-          totalForDisplay={totalForDisplay}
-          currency={currency}
-          cartForThisStore={cartForThisStore}
-        />
+          <CustomerCard
+            name={name}
+            setName={setName}
+            whatsappCountry={whatsappCountry}
+            setWhatsappCountry={setWhatsappCountry}
+            whatsappNumberInput={whatsappNumberInput}
+            setWhatsappNumberInput={setWhatsappNumberInput}
+            validationErrors={validationErrors}
+            remembered={remembered}
+          />
+
+          <PaymentCard
+            payments={payments}
+            selectedPayment={selectedPayment}
+            setSelectedPayment={setSelectedPayment}
+            validationErrors={validationErrors}
+          />
+        </form>
+
+        {promos.length > 0 ? (
+          <div className="mt-3 rounded-[20px] bg-white ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10">
+            <Accordion type="single" collapsible defaultValue={promoApplied ? "promo" : undefined}>
+              <AccordionItem value="promo" className="border-0">
+                <AccordionTrigger className="px-4 py-3.5 hover:no-underline">
+                  <span className="flex items-center gap-2.5 text-[15px] font-semibold">
+                    <Tag className="size-4 text-zinc-400" />
+                    {promoApplied ? `${promoCode.toUpperCase()} applied` : "Have a promo code?"}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="px-4 pb-4">
+                  {promoApplied ? (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium">{promoCode.toUpperCase()}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-emerald-600">−{formatMoney(appliedDiscount, currency)}</span>
+                        <button type="button" aria-label="Remove promo code" className="flex size-8 items-center justify-center rounded-full text-zinc-500 hover:text-red-500" onClick={removePromo}>
+                          <X className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Enter code"
+                        value={promoCode}
+                        onChange={(e) => setPromoCode(e.target.value)}
+                        className="h-11 rounded-xl text-base uppercase"
+                        inputMode="text"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        aria-label="Promo code"
+                      />
+                      <Button variant="outline" className="h-11 rounded-xl px-5" onClick={applyPromo}>Apply</Button>
+                    </div>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
+        ) : null}
 
         {(error || checkoutError) && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100">
+          <div role="alert" className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100">
             {error || checkoutError}
           </div>
         )}
 
-        <div className="mb-4 flex gap-2">
-
-
+        {/* Total and Place order stay on screen while the checkout is in view. */}
+        <div className="sticky bottom-0 z-10 -mx-4 mt-3 bg-gradient-to-t from-[hsl(var(--background))] via-[hsl(var(--background))]/95 to-transparent px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-3 lg:mx-0 lg:px-0">
+          <div className="rounded-[20px] bg-white p-2.5 pt-3 shadow-xl shadow-black/[0.08] ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10">
+            <div className="mb-2.5 flex items-end justify-between gap-3 px-1">
+              <p className="min-w-0 text-[12px] leading-snug text-zinc-500 dark:text-zinc-400">
+                Items {formatMoney(subtotal, currency)}
+                {selectedServiceData ? ` · Delivery ${serviceFee > 0 ? formatMoney(serviceFee, currency) : "free"}` : ""}
+                {appliedDiscount > 0 ? <span className="text-emerald-600"> · Promo −{formatMoney(appliedDiscount, currency)}</span> : null}
+              </p>
+              <p className="shrink-0 text-right">
+                <span className="block text-[11px] font-medium uppercase tracking-wide text-zinc-500">Total</span>
+                <span className="text-lg font-bold tabular-nums leading-none">{formatMoney(totalForDisplay, currency)}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-zinc-900 text-[15px] font-bold text-white transition active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-zinc-900"
+              disabled={isSubmitting || (servicesLoaded && services.length === 0)}
+              onClick={handleCheckout}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden />
+                  Placing order…
+                </>
+              ) : (
+                "Place order"
+              )}
+            </button>
+          </div>
         </div>
-
-
-        <Button
-          type="button"
-          className="sticky bottom-0 h-12 w-full gap-2 text-base rounded-xl bg-white border border-gray-300 text-black font-bold hover:bg-gray-50 hover:scale-96 active:scale-95 transition-all duration-50 active:bg-gray-100"
-          disabled={!canSubmit || isSubmitting}
-          onPointerDown={handleCheckout}
-        >
-          <MessageCircle className="size-5" />
-          {isSubmitting ? "Placing Order..." : "Order on WhatsApp"}
-        </Button>
-        {placedOrder && (
-          <OrderPlacedDialog
-            open
-            onOpenChange={(o) => { if (!o) setPlacedOrder(null); }}
-            storeId={storeId}
-            storeName={storeName}
-            orderId={placedOrder.orderId}
-            whatsappUrl={placedOrder.whatsappUrl}
-          />
+        </>
         )}
-        </div>
+        {placedOrder && (
+          <OrderPlacedDialog open onOpenChange={(o) => { if (!o) setPlacedOrder(null); }} storeId={storeId} storeName={storeName} order={placedOrder} />
+        )}
       </div>
     </ErrorBoundary>
   );

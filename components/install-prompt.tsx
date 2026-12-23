@@ -86,7 +86,7 @@ export function InstallPrompt({ storeSlug, storeName, storeId }: { storeSlug: st
     <div
       role="region"
       aria-label="Add to home screen"
-      className="sticky top-0 z-40 flex items-center gap-3 border-b border-black/10 bg-white/95 px-4 py-3 text-sm shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/95"
+      className="relative z-40 flex items-center gap-3 border-b border-black/10 bg-white/95 px-4 py-3 text-sm shadow-sm backdrop-blur dark:border-white/10 dark:bg-zinc-900/95"
     >
       <div className="min-w-0 flex-1">
         <p className="font-medium">Get the {storeName} app</p>
