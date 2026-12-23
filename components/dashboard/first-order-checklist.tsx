@@ -12,6 +12,7 @@ type Props = {
   hasWhatsapp: boolean;
   productsCount: number;
   activePayments: number;
+  activeServices: number;
   ordersCount: number;
   onGo: (tab: string) => void;
 };
@@ -25,7 +26,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nodebn.vercel.app";
  * remembered on this device when the seller shares or copies their link.
  */
 export function FirstOrderChecklist(props: Props) {
-  const { storeId, storeName, storeSlug, hasLogo, hasWhatsapp, productsCount, activePayments, ordersCount, onGo } = props;
+  const { storeId, storeName, storeSlug, hasLogo, hasWhatsapp, productsCount, activePayments, activeServices, ordersCount, onGo } = props;
   const sharedKey = `nodebn:shared:${storeId}`;
   const hiddenKey = `nodebn:checklist-hidden:${storeId}`;
   const [shared, setShared] = useState(false);
@@ -89,6 +90,12 @@ export function FirstOrderChecklist(props: Props) {
       title: "Add how customers pay",
       detail: "Your bank account or cash on delivery, so customers know how to pay.",
       action: { label: "Add payment", tab: "payments" },
+    },
+    {
+      done: activeServices > 0,
+      title: "Add how customers get their order",
+      detail: "Pickup, delivery or online delivery. Customers can't check out until you add one.",
+      action: { label: "Add delivery or pickup", tab: "services" },
     },
     {
       done: shared,

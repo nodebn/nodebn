@@ -16,7 +16,7 @@ const NEAR_LIMIT = 0.8;
 const NAMES: Record<keyof Counts, [string, string]> = {
   products: ["product", "products"],
   categories: ["category", "categories"],
-  services: ["service", "services"],
+  services: ["delivery option", "delivery options"],
   promos: ["promo code", "promo codes"],
   payments: ["payment method", "payment methods"],
 };

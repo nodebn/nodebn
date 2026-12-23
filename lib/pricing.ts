@@ -162,7 +162,7 @@ export async function priceOrder(
       .eq("store_id", storeId)
       .single();
     if (!service || !service.is_active) {
-      throw new PricingError("Selected service is not available", 409);
+      throw new PricingError("That delivery option is no longer available. Please choose another.", 409);
     }
     serviceFeeCents = service.fee_cents ?? 0;
   }

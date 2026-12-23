@@ -150,5 +150,43 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done });
+  const missingService = await remindMissingServices();
+  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done, missingService });
+}
+
+/**
+ * Stores with no active delivery/pickup option can't take orders (checkout
+ * needs one). Tell each such seller once: dashboard bell and phone.
+ */
+async function remindMissingServices() {
+  const admin = getServerSupabase();
+  const { data: stores } = await admin.from("stores").select("id, owner_id, name, slug").eq("is_active", true);
+  if (!stores?.length) return 0;
+  const [{ data: services }, { data: told }] = await Promise.all([
+    admin.from("services").select("store_id").eq("is_active", true),
+    admin.from("notifications").select("user_id").eq("type", "missing_service"),
+  ]);
+  const hasService = new Set((services ?? []).map((r) => r.store_id as string));
+  const alreadyTold = new Set((told ?? []).map((r) => r.user_id as string));
+  let sent = 0;
+  for (const st of stores) {
+    if (!st.owner_id || hasService.has(st.id) || alreadyTold.has(st.owner_id)) continue;
+    const title = "Customers can't order from your store yet";
+    const body = "Add how customers get their order (pickup, delivery or online delivery): dashboard → More → Delivery options.";
+    const { error } = await admin.from("notifications").insert({
+      user_id: st.owner_id,
+      type: "missing_service",
+      title,
+      message: body,
+      data: { url: "/dashboard?tab=services" },
+    });
+    if (error) {
+      console.error("missing service notification:", error.message);
+      continue;
+    }
+    await sendPushToUser(st.owner_id, { title: `🚚 ${title}`, body, url: "/dashboard?tab=services", tag: "missing-service" });
+    alreadyTold.add(st.owner_id);
+    sent++;
+  }
+  return sent;
 }

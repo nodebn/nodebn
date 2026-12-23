@@ -11,7 +11,7 @@ export const SECTION_TITLES: Record<Section, string> = {
   sales: "Sales",
   settings: "Store",
   categories: "Categories",
-  services: "Services",
+  services: "Delivery options",
   promos: "Promo codes",
   payments: "Payments",
   upgrade: "Your plan",

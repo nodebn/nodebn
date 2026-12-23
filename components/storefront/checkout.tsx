@@ -83,8 +83,8 @@ export function formatWhatsAppOrderMessage(
     "",
     "*Customer:*",
     `  • *Name:* ${customer.name.trim()}`,
-    `  • *Service:* ${customer.address.trim()}`,
-    customer.notes.trim() && customer.notes.trim() !== `Service: ${customer.address.trim()}` ? `  • *Notes:* ${customer.notes.trim()}` : "",
+    `  • *Delivery:* ${customer.address.trim()}`,
+    customer.notes.trim() && customer.notes.trim() !== `Delivery: ${customer.address.trim()}` && customer.notes.trim() !== `Service: ${customer.address.trim()}` ? `  • *Notes:* ${customer.notes.trim()}` : "",
     customer.fulfilmentDate && customer.fulfilmentTime ? `  • *Fulfilment:* ${dateLabel(customer.fulfilmentDate)} at ${slotLabel(customer.fulfilmentTime)}` : "",
     "",
     "*Items:*",
@@ -421,11 +421,14 @@ const ItemsCard = memo(function ItemsCard({
 
 const ServiceCard = memo(function ServiceCard({
   services,
+  loaded,
   selectedService,
   setSelectedService,
   validationErrors,
   currency = "BND",
 }: {
+  /** Services have been fetched (so an empty list means the store has none). */
+  loaded: boolean;
   services: Service[];
   selectedService: string;
   setSelectedService: (value: string) => void;
@@ -436,12 +439,16 @@ const ServiceCard = memo(function ServiceCard({
     <Card className={cn("rounded-xl bg-white border-gray-200", validationErrors.includes("service") && "border-red-500")} style={{ contain: 'layout' }}>
       <CardHeader className="pb-4">
         <CardTitle className="text-lg font-normal">
-          Service <span className="text-red-500">*</span>
+          Delivery option <span className="text-red-500">*</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="space-y-3">
-          {services.length === 0 ? (
+          {loaded && services.length === 0 ? (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              This store hasn&apos;t set up delivery or pickup yet, so orders can&apos;t be placed here. Please message the store on WhatsApp to order.
+            </p>
+          ) : services.length === 0 ? (
             <>
               <Skeleton className="h-20 w-full" />
               <Skeleton className="h-20 w-full" />
@@ -606,7 +613,7 @@ const SummaryCard = memo(function SummaryCard({
           <span>{formatMoney(0, currency)}</span>
         </div>
         <div className="flex justify-between text-sm">
-          <span>{serviceFee ? 'Service' : 'Service'}</span>
+          <span>Delivery</span>
           <span>{formatMoney(serviceFee, currency)}</span>
         </div>
         <div className="border-t border-dotted border-gray-300 my-2"></div>
@@ -635,6 +642,7 @@ const CheckoutInner = memo(function Checkout({
 
   const { items, storeId: cartStoreId, setQuantity, clearCart } = useCart();
   const [services, setServices] = useState<Service[]>([]);
+  const [servicesLoaded, setServicesLoaded] = useState(false);
   const [promos, setPromos] = useState<Promo[]>([]);
   const [payments, setPayments] = useState<PaymentMethod[]>([]);
 
@@ -685,6 +693,7 @@ const CheckoutInner = memo(function Checkout({
         .eq("store_id", storeId)
         .eq("is_active", true);
       setServices(data || []);
+      setServicesLoaded(true);
     };
     const fetchPromos = async () => {
       const supabase = getPublicSupabase();
@@ -837,8 +846,8 @@ const CheckoutInner = memo(function Checkout({
       const selectedServiceData = services.find(s => s.id === selectedService);
       const customer: CustomerDetails = {
         name: debouncedName.trim(),
-        address: `${selectedServiceData?.name || "Service"}`,
-        notes: `Service: ${selectedServiceData?.name || selectedService}`,
+        address: `${selectedServiceData?.name || "Delivery"}`,
+        notes: `Delivery: ${selectedServiceData?.name || selectedService}`,
         whatsapp: whatsappCountry + debouncedWhatsapp.replace(/\D/g, ''),
         fulfilmentDate: hasFulfilmentScheduling ? fulfilmentDate || undefined : undefined,
         fulfilmentTime: hasFulfilmentScheduling ? fulfilmentTime || undefined : undefined,
@@ -960,6 +969,7 @@ const CheckoutInner = memo(function Checkout({
 
         <ServiceCard
           services={services}
+          loaded={servicesLoaded}
           selectedService={selectedService}
           setSelectedService={setSelectedService}
           validationErrors={validationErrors}

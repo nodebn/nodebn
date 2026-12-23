@@ -205,6 +205,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
     needsSetup({
       hasWhatsapp: Boolean(store.whatsapp_number?.trim()),
       hasPayment: payments.some((p) => p.is_active),
+      hasService: services.some((sv) => sv.is_active),
       hasProduct: productsCount > 0,
     })
   ) {

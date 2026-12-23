@@ -23,9 +23,9 @@ Live site: <https://nodebn.vercel.app>
 - **Discover** (`/discover`): every NodeBN store that can take orders, with search and category filters
 
 **For sellers** (`/dashboard`)
-- **App-style dashboard:** a floating bar (Orders · Products · Sales · Store) and a **More** sheet for Categories, Services, Promo codes, Payments, Order dates, Story posters and the plan. Sections switch instantly with no page reload (see "Seller dashboard")
-- **Setup guide** (`/dashboard/setup`): opens by itself for stores missing a WhatsApp number, payment method or product, one step at a time; plus a **"Get your first order"** checklist until the first order arrives
-- Store settings, logo, products, variants, categories, services, promo codes and payment methods
+- **App-style dashboard:** a floating bar (Orders · Products · Sales · Store) and a **More** sheet for Categories, Delivery options, Promo codes, Payments, Order dates, Story posters and the plan. Sections switch instantly with no page reload (see "Seller dashboard")
+- **Setup guide** (`/dashboard/setup`): opens by itself for stores missing a WhatsApp number, payment method, delivery option or product, one step at a time; plus a **"Get your first order"** checklist until the first order arrives
+- Store settings, logo, products, variants, categories, delivery options (shown to shoppers as "Delivery option"; stored as `services`), promo codes and payment methods
 - Orders tab with statuses Pending → Paid → In progress → Fulfilled / Cancelled, and tabs All · Unpaid · To Deliver · Completed · Archived
   - **Cancel** returns the items to stock (un-cancelling takes them again)
   - **Archive** hides orders without changing them; **Delete permanently** only works on archived orders and returns any stock still held
@@ -277,7 +277,7 @@ dashboard checks, storefront and admin page all read from it.
 | | Free | Pro | Business |
 |---|---|---|---|
 | Price | BND 0 | BND 15/month or 150/year | BND 45/month or 450/year |
-| Products / categories / services / promo codes | 25 / 5 / 2 / 1 | 200 / 30 / 10 / 10 | Unlimited |
+| Products / categories / delivery options / promo codes | 25 / 5 / 2 / 1 | 200 / 30 / 10 / 10 | Unlimited |
 | Payment methods | 1 | All | All |
 | New-order phone alerts | – | ✅ | ✅ |
 | Sales tab | – | ✅ | ✅ |
@@ -356,13 +356,23 @@ in `components/dashboard/nav/`. Rules that keep it instant; keep them:
 ## Discover and link previews
 
 - **Discover** (`/discover`, rebuilt every 5 minutes and right after an admin
-  change) lists active stores with `show_in_discover`, a WhatsApp number and at
-  least one product. Sellers choose their category and can hide their store in
+  change) lists active stores with `show_in_discover`, a WhatsApp number, an
+  active delivery option and at least one product. Sellers choose their category and can hide their store in
   Store settings; the admin can do both in `/admin`.
 - **Link previews:** store, category, product, home and Discover pages have
   Open Graph and Twitter tags. Images come from `/api/og` as small JPEGs
   (~20–50 KB). The image address includes the last edit time (`v=`), so a new
   photo or price gives a new preview instead of WhatsApp's cached one.
+
+## Delivery options
+
+Checkout needs at least one active delivery option (table `services`), so a
+store without one can't take orders. Sellers are guided to add one: a step in
+the setup guide (Pickup, Delivery with a fee, Online delivery), a step in the
+"Get your first order" checklist, a red banner on every dashboard section, and
+a one-time dashboard and phone notification from the daily check
+(`missing_service`). Shoppers see a clear message instead of an empty choice,
+and such stores aren't listed on Discover.
 
 ## Order dates
 
