@@ -5,6 +5,7 @@ import { cache } from "react";
 
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { ProductPageClient } from "@/components/storefront/product-page";
+import { getStoreAccent } from "@/lib/store-accent";
 import { storeAppMetadata } from "@/lib/store-icons";
 import { InstallPrompt } from "@/components/install-prompt";
 import { OrderUpdatesPrompt } from "@/components/storefront/order-updates-prompt";
@@ -116,7 +117,7 @@ export default async function ProductPage({ params }: PageProps) {
       <InstallPrompt storeSlug={store.slug} storeName={store.name} storeId={store.id} />
       <OrderUpdatesPrompt storeId={store.id} storeName={store.name} />
       <QuietRefresh />
-      <ProductPageClient store={store} product={product} />
+      <ProductPageClient store={store} product={product} accent={await getStoreAccent(store)} />
     </>
   );
 }

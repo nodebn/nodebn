@@ -192,8 +192,9 @@ The schema started from `supabase/setup.sql`. Later changes are in
 | `20261223020000_admin_push.sql` | Adds `admin_push_subscriptions` (admin devices for new store alerts), server only |
 | `20261223030000_poster_usage.sql` | Adds `poster_usage` (counts Free plans' weekly poster), server only |
 | `20261223040000_order_dates.sql` | Adds `available_dates` and `time_slots` to `store_fulfillment_settings`, server only |
+| `20261223050000_store_cover.sql` | Adds `stores.cover_url`; `theme_color` must be a hex colour and `cover_url` https |
 
-All eleven are applied to the production database. To run one, paste it into
+All twelve are applied to the production database. To run one, paste it into
 Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
 
 To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
@@ -398,6 +399,14 @@ and such stores aren't listed on Discover.
   missing box. Every text box is at least 16px so iPhones don't zoom in.
 - **Order placed** screen: next steps, account number and order reference with
   Copy buttons, order updates, and the WhatsApp button.
+- **Store colour and cover** (`lib/accent.ts`, `lib/store-accent.ts`,
+  `lib/store-cover.ts`): buttons, chips, the cart bar and Place order use the
+  store's colour: the seller's choice in Store settings (`stores.theme_color`;
+  the old default `#3b82f6` means "Auto"), else the main colour of the logo
+  (cached per logo), else neutral black. Always darkened until white text on
+  it is readable (4.5:1). The cover is `stores.cover_url` or else the first
+  product photo. `theme_color` must be a hex colour and `cover_url` https
+  (database checks), because both reach the page's styling.
 - `globals.css` uses `overflow-x: clip` (not only `hidden`) on `html, body`, so
   `position: sticky` works.
 
