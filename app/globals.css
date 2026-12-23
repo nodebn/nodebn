@@ -27,6 +27,13 @@
     overflow-x: hidden;
     width: 100%;
   }
+  /* "clip" stops sideways scrolling without turning the page into its own
+     scroll box, which would stop position: sticky from working. */
+  @supports (overflow: clip) {
+    html, body {
+      overflow-x: clip;
+    }
+  }
 
   /* Improve tap highlight on mobile */
   * {

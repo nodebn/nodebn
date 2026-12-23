@@ -374,6 +374,33 @@ a one-time dashboard and phone notification from the daily check
 (`missing_service`). Shoppers see a clear message instead of an empty choice,
 and such stores aren't listed on Discover.
 
+## Shopper experience
+
+- **Store page:** compact header with status pills (taking orders, delivery
+  options, banks from `lib/store-highlights.ts`), search, category chips that
+  stay pinned, 4 products per category with "Show all" in place, and products
+  without a category under "More products".
+- **Option sheet** (`components/storefront/product-sheet.tsx`): tapping a
+  product opens it over the store (`?product=<slug>`, so Back closes it); no
+  page load. Shared links to `/<store>/<product>` show the same picker.
+- **Quick +** adds a product without options straight to the cart; products
+  with options open the sheet.
+- **Stock rules** (`lib/stock.ts`) are shared by the +, the sheet and
+  checkout, and count what's already in the cart. Checkout also reloads live
+  stock and trims the cart if something sold out meanwhile.
+- **Placing an order** takes stock with `take_order_stock` in one database
+  step: each row only goes down if enough is left, so two shoppers can't both
+  get the last one, and if any item is short nothing is taken and the order is
+  removed (the shopper sees which item sold out). Cancel/un-cancel then return
+  and re-take it as before (`change_order_status`).
+- **Checkout** remembers the shopper's name and number on their phone, picks
+  the only delivery option or bank automatically, and scrolls to the first
+  missing box. Every text box is at least 16px so iPhones don't zoom in.
+- **Order placed** screen: next steps, account number and order reference with
+  Copy buttons, order updates, and the WhatsApp button.
+- `globals.css` uses `overflow-x: clip` (not only `hidden`) on `html, body`, so
+  `position: sticky` works.
+
 ## Order dates
 
 For products with **"Customers choose a date & time"**, sellers set dates in

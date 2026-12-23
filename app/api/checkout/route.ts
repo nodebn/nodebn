@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 // service-role permissions, even when the visitor is logged in.
 import { getServerSupabase } from '@/lib/supabase/public';
 import { CartLine } from '@/hooks/useCart';
-import { priceOrder, PricingError, type PricedLine } from '@/lib/pricing';
+import { priceOrder, PricingError } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
 import { getStorePlan } from '@/lib/store-plan';
@@ -37,40 +37,11 @@ interface CheckoutRequest {
   promoCode?: string;
 }
 
-async function deductStockFromInventory(cartItems: PricedLine[]) {
+/** Removes an order that couldn't be completed (no stock was taken for it). */
+async function discardOrder(orderId: string) {
   const supabase = getServerSupabase();
-
-  console.log(`🔄 Processing ${cartItems.length} cart items for stock deduction`);
-
-  for (const item of cartItems) {
-    console.log(`📦 Processing item: ${item.name}, quantity: ${item.quantity}, variant_id: ${item.variant_id}`);
-
-    if (item.variant_id) {
-      // Deduct from variant stock
-      const { error } = await supabase.rpc('decrement_variant_stock', {
-        variant_id: item.variant_id,
-        quantity: item.quantity
-      });
-
-      if (error) {
-        console.error(`❌ Variant stock deduction failed:`, error);
-        throw new Error(`Stock deduction failed: ${error.message}`);
-      }
-    } else {
-      // Deduct from product stock
-      const { error } = await supabase.rpc('decrement_product_stock', {
-        product_id: item.productId,
-        quantity: item.quantity
-      });
-
-      if (error) {
-        console.error(`❌ Product stock deduction failed:`, error);
-        throw new Error(`Stock deduction failed: ${error.message}`);
-      }
-    }
-  }
-
-  console.log('✅ All stock deductions completed');
+  await supabase.from('order_items').delete().eq('order_id', orderId);
+  await supabase.from('orders').delete().eq('id', orderId);
 }
 
 export async function POST(request: NextRequest) {
@@ -230,14 +201,32 @@ export async function POST(request: NextRequest) {
 
     if (itemsError) {
       console.error('❌ Order items creation failed:', itemsError);
+      await discardOrder(order!.id);
       return NextResponse.json({ error: 'Failed to create order items' }, { status: 500 });
     }
 
     console.log('✅ Order items created');
 
     console.log('🏭 Deducting stock...');
-    await deductStockFromInventory(priced.lines);
-    console.log('✅ Stock deducted successfully');
+    // All items in one database step: each row is only reduced if enough is
+    // left, so two shoppers can't both buy the last one, and if any item is
+    // short nothing is taken. The same function re-takes stock when a seller
+    // un-cancels an order (change_order_status), so the order's stock_state
+    // ('taken', the default) stays in step.
+    const { error: stockError } = await supabase.rpc('take_order_stock', { p_order_id: order!.id });
+    if (stockError) {
+      await discardOrder(order!.id);
+      const short = /Not enough stock for (.+)/.exec(stockError.message)?.[1];
+      if (short) {
+        return NextResponse.json(
+          { error: `Sorry, ${short} just sold out or has fewer left than in your cart. Please update your cart.`, code: 'out_of_stock' },
+          { status: 409 },
+        );
+      }
+      console.error('❌ Stock step failed:', stockError);
+      return NextResponse.json({ error: 'Could not place the order. Please try again.' }, { status: 500 });
+    }
+    console.log('✅ Stock taken');
 
     // Mark order as completed
     const { error: updateError } = await supabase
