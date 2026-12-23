@@ -28,7 +28,11 @@ export default async function AdminPage() {
   const admin = await getAdminUser();
   if (!admin) notFound();
 
-  const { data, error } = await getServerSupabase().rpc("admin_seller_list");
+  const db = getServerSupabase();
+  const [{ data, error }, { data: storeRows }] = await Promise.all([
+    db.rpc("admin_seller_list"),
+    db.from("stores").select("owner_id, category, show_in_discover"),
+  ]);
   if (error) {
     return <p className="p-6 text-red-600">Could not load sellers: {error.message}</p>;
   }
@@ -36,7 +40,12 @@ export default async function AdminPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
       <AdminBar />
-      <AdminSellers sellers={(data ?? []) as SellerRow[]} />
+      <AdminSellers
+        sellers={((data ?? []) as SellerRow[]).map((s) => {
+          const st = (storeRows ?? []).find((r) => r.owner_id === s.user_id);
+          return { ...s, category: (st?.category as string | null) ?? null, show_in_discover: st ? st.show_in_discover !== false : true };
+        })}
+      />
     </div>
   );
 }
