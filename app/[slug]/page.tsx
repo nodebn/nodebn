@@ -277,7 +277,7 @@ export default async function StorePage({ params }: PageProps) {
               categories={categoryRows}
             />
           </div>
-          <aside id="store-checkout" className="w-full shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:w-[min(100%,380px)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[20px] lg:pr-1">
+          <aside id="store-checkout" className="w-full shrink-0 lg:sticky lg:top-4 lg:w-[min(100%,380px)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[20px] lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden">
             <Checkout
               storeId={store.id}
               storeName={store.name}
