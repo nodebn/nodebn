@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getServerSupabase } from "@/lib/supabase/public";
 import { linkPreview } from "@/lib/link-preview";
 import { DiscoverList, type DiscoverStore } from "@/components/discover/discover-list";
+import { effectivePlanId, showsVerifiedTick } from "@/lib/plans";
+import { getStoreAccent } from "@/lib/store-accent";
 
 export const metadata: Metadata = {
   title: "Discover stores",
@@ -51,7 +53,7 @@ async function getStores(): Promise<DiscoverStore[]> {
   const db = getServerSupabase();
   const { data: stores } = await db
     .from("stores")
-    .select("id, name, slug, description, logo_url, category, whatsapp_number")
+    .select("id, owner_id, name, slug, description, logo_url, category, whatsapp_number, is_verified, theme_color")
     .eq("is_active", true)
     .eq("show_in_discover", true);
   const ready = (stores ?? []).filter((s) => (s.whatsapp_number as string | null)?.trim());
@@ -72,10 +74,32 @@ async function getStores(): Promise<DiscoverStore[]> {
     .in("store_id", ready.map((s) => s.id))
     .order("sort_order");
 
+  // Plans (the tick shows on Pro/Business only) and orders in the last 30 days.
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const [{ data: subs }, { data: recent }] = await Promise.all([
+    db.from("subscriptions").select("user_id, plan, status, end_date, updated_at").in("user_id", ready.map((s) => s.owner_id).filter(Boolean)),
+    db.from("orders").select("store_id").in("store_id", ready.map((s) => s.id)).neq("status", "cancelled").gte("created_at", since).limit(20000),
+  ]);
+  const planOf = new Map<string, string>();
+  for (const sub of [...(subs ?? [])].sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)))) {
+    planOf.set(sub.user_id as string, effectivePlanId(sub));
+  }
+  const recentOrders = new Map<string, number>();
+  for (const o of recent ?? []) recentOrders.set(o.store_id as string, (recentOrders.get(o.store_id as string) ?? 0) + 1);
+
   const byStore = new Map<string, ProductRow[]>();
   for (const p of (products ?? []) as ProductRow[]) {
     byStore.set(p.store_id, [...(byStore.get(p.store_id) ?? []), p]);
   }
+
+  const verifiedIds = new Set(
+    ready.filter((s) => showsVerifiedTick(planOf.get(s.owner_id as string) ?? "free", s.is_verified as boolean)).map((s) => s.id as string),
+  );
+  const accents = new Map(
+    await Promise.all(
+      ready.filter((s) => verifiedIds.has(s.id as string)).map(async (s) => [s.id as string, await getStoreAccent(s)] as const),
+    ),
+  );
 
   return ready
     .map((s) => {
@@ -92,6 +116,9 @@ async function getStores(): Promise<DiscoverStore[]> {
         category: (s.category as string | null) ?? null,
         productCount: list.length,
         latest: list.reduce((m, p) => (p.created_at > m ? p.created_at : m), ""),
+        verified: verifiedIds.has(s.id as string),
+        accent: accents.get(s.id as string) ?? null,
+        recent: recentOrders.get(s.id as string) ?? 0,
         products: withPhoto.slice(0, 3).map(({ p, url }) => ({
           name: p.name,
           slug: p.slug,
@@ -102,8 +129,15 @@ async function getStores(): Promise<DiscoverStore[]> {
       };
     })
     .filter((s) => s.productCount > 0 && withService.has(s.id))
-    // Stores with photos first, then the most recently stocked.
-    .sort((a, b) => Number(b.products.length > 0) - Number(a.products.length > 0) || b.latest.localeCompare(a.latest))
+    // Verified stores with an order in the last 30 days first; then everyone
+    // by activity: photos, orders in the last 30 days, newest products.
+    .sort(
+      (a, b) =>
+        Number(b.verified && b.recent > 0) - Number(a.verified && a.recent > 0) ||
+        Number(b.products.length > 0) - Number(a.products.length > 0) ||
+        b.recent - a.recent ||
+        b.latest.localeCompare(a.latest),
+    )
     .map((s) => ({
       name: s.name,
       slug: s.slug,
@@ -111,6 +145,8 @@ async function getStores(): Promise<DiscoverStore[]> {
       logoUrl: s.logoUrl,
       category: s.category,
       productCount: s.productCount,
+      verified: s.verified,
+      accent: s.accent,
       products: s.products,
     }));
 }

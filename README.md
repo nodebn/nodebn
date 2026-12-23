@@ -414,6 +414,10 @@ and such stores aren't listed on Discover.
   A database guard stops sellers changing `is_verified` themselves. Under the
   pills: "✓ 50+ customers · On NodeBN since Apr 2026", counting different
   WhatsApp numbers with a non-cancelled order, rounded down, shown from 20.
+  Verified stores (tick shown) with an order in the last 30 days are listed
+  first on Discover, with the tick on their card. Sellers are told when
+  verified (bell + phone, dashboard card with "Share the news"), see a "tick
+  hidden" card on Free, and plan reminders mention keeping the tick.
 - `globals.css` uses `overflow-x: clip` (not only `hidden`) on `html, body`, so
   `position: sticky` works.
 

@@ -9,6 +9,7 @@ export type DashboardStore = {
   show_in_discover?: boolean;
   theme_color?: string | null;
   cover_url?: string | null;
+  is_verified?: boolean;
   is_active: boolean;
   plan: string;
 };
