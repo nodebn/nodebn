@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Pencil, Plus, Trash2, ImagePlus, Loader2, Sparkles, Search } from "lucide-react";
+import { Pencil, Plus, Trash2, ImagePlus, Loader2, Search } from "lucide-react";
 import Image from 'next/image';
 
 import imageCompression from 'browser-image-compression';
@@ -826,12 +826,6 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
-                    <Button type="button" variant="outline" size="sm" className="gap-1" asChild>
-                      <a href={`/dashboard/poster?product=${encodeURIComponent(p.slug)}`}>
-                        <Sparkles className="size-3.5" aria-hidden />
-                        <span className="sr-only sm:not-sr-only">Poster</span>
-                      </a>
-                    </Button>
                     <Button
                       type="button"
                       variant="outline"

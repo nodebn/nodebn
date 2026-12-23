@@ -376,7 +376,7 @@ and `/api/checkout`.
 
 ## Story posters
 
-`/dashboard/poster` (also the **Poster** button on each product): Bold, Clean,
+`/dashboard/poster` (dashboard **More → Story posters**): Bold, Clean,
 Festive (Hari Raya or Chinese New Year) and Menu (up to 4 products), with a
 label and optional price. Colours come from the product photo; every poster has
 the store logo, link and a QR code. **Create poster** then **Share to Status /
