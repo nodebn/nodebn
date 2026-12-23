@@ -19,9 +19,10 @@ export default async function SetupPage() {
     .maybeSingle();
   if (!store) redirect("/dashboard");
 
-  const [{ count: payments }, { count: products }] = await Promise.all([
+  const [{ count: payments }, { count: products }, { count: services }] = await Promise.all([
     supabase.from("payments").select("id", { count: "exact", head: true }).eq("store_id", store.id).eq("is_active", true),
     supabase.from("products").select("id", { count: "exact", head: true }).eq("store_id", store.id),
+    supabase.from("services").select("id", { count: "exact", head: true }).eq("store_id", store.id).eq("is_active", true),
   ]);
 
   return (
@@ -34,6 +35,7 @@ export default async function SetupPage() {
         logoUrl: store.logo_url ?? null,
       }}
       hasPayment={(payments ?? 0) > 0}
+      hasService={(services ?? 0) > 0}
       productsCount={products ?? 0}
     />
   );

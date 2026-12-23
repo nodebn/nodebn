@@ -44,7 +44,8 @@ function displayPrice(p: ProductRow) {
 
 /**
  * Public list of stores that can take orders: active, listed by their owner,
- * with a WhatsApp number and at least one product. Only public store details.
+ * with a WhatsApp number, a delivery/pickup option and at least one product.
+ * Only public store details.
  */
 async function getStores(): Promise<DiscoverStore[]> {
   const db = getServerSupabase();
@@ -55,6 +56,14 @@ async function getStores(): Promise<DiscoverStore[]> {
     .eq("show_in_discover", true);
   const ready = (stores ?? []).filter((s) => (s.whatsapp_number as string | null)?.trim());
   if (!ready.length) return [];
+
+  // Only stores customers can actually order from: at least one active service.
+  const { data: serviceRows } = await db
+    .from("services")
+    .select("store_id")
+    .eq("is_active", true)
+    .in("store_id", ready.map((s) => s.id));
+  const withService = new Set((serviceRows ?? []).map((r) => r.store_id as string));
 
   const { data: products } = await db
     .from("products")
@@ -75,6 +84,7 @@ async function getStores(): Promise<DiscoverStore[]> {
         .map((p) => ({ p, url: [...(p.product_images ?? [])].sort((a, b) => a.sort_order - b.sort_order)[0]?.url }))
         .filter((x) => x.url);
       return {
+        id: s.id as string,
         name: s.name as string,
         slug: s.slug as string,
         description: (s.description as string | null) ?? null,
@@ -91,7 +101,7 @@ async function getStores(): Promise<DiscoverStore[]> {
         })),
       };
     })
-    .filter((s) => s.productCount > 0)
+    .filter((s) => s.productCount > 0 && withService.has(s.id))
     // Stores with photos first, then the most recently stocked.
     .sort((a, b) => Number(b.products.length > 0) - Number(a.products.length > 0) || b.latest.localeCompare(a.latest))
     .map((s) => ({

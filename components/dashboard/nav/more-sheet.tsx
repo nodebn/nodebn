@@ -51,7 +51,7 @@ export function MoreSheet({ open, onClose, active, onGo, onOrderDates, info, pla
 
   const tiles: Tile[] = [
     { key: "categories", label: "Categories", note: `${info.categories} ${info.categories === 1 ? "category" : "categories"}`, icon: Tag, color: "#7c3aed", section: "categories" },
-    { key: "services", label: "Services", note: info.services ? `${info.services} delivery & pickup options` : "Delivery & pickup", icon: Truck, color: "#0891b2", section: "services" },
+    { key: "services", label: "Delivery options", note: info.services ? `${info.services} ${info.services === 1 ? "option" : "options"}` : "Pickup, delivery…", icon: Truck, color: "#0891b2", section: "services" },
     { key: "promos", label: "Promo codes", note: info.promos ? `${info.promos} ${info.promos === 1 ? "code" : "codes"}` : "Discounts for customers", icon: TicketPercent, color: "#db2777", section: "promos" },
     { key: "payments", label: "Payments", note: info.payments || "How customers pay you", icon: CreditCard, color: "#2563eb", section: "payments" },
     { key: "dates", label: "Order dates", note: "Dates customers can pick", icon: CalendarDays, color: "#16a34a", onClick: onOrderDates },

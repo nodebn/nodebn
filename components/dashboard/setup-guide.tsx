@@ -15,11 +15,11 @@ import { uploadLogo } from "@/components/dashboard/store-settings-form";
 import { uploadNewImages } from "@/components/dashboard/product-manager";
 
 type Store = { id: string; name: string; slug: string; whatsapp: string; logoUrl: string | null };
-type Props = { store: Store; hasPayment: boolean; productsCount: number };
-type Step = "welcome" | "whatsapp" | "payment" | "product" | "done";
+type Props = { store: Store; hasPayment: boolean; hasService: boolean; productsCount: number };
+type Step = "welcome" | "whatsapp" | "payment" | "service" | "product" | "done";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://nodebn.vercel.app";
-const STEPS: Step[] = ["whatsapp", "payment", "product"];
+const STEPS: Step[] = ["whatsapp", "payment", "service", "product"];
 
 function refreshStore(slug: string) {
   return fetch(`/api/revalidate?slug=${encodeURIComponent(slug)}`, { method: "POST" }).catch(() => {});
@@ -30,13 +30,14 @@ function refreshStore(slug: string) {
  * take an order (WhatsApp number, a way to pay, a first product), one screen
  * at a time. Steps already done are skipped; every step can be skipped.
  */
-export function SetupGuide({ store, hasPayment: initialPayment, productsCount: initialProducts }: Props) {
+export function SetupGuide({ store, hasPayment: initialPayment, hasService: initialService, productsCount: initialProducts }: Props) {
   const router = useRouter();
   // Same rule as the dashboard: any saved number counts.
   const [whatsappDone, setWhatsappDone] = useState(Boolean(store.whatsapp.trim()));
   const [paymentDone, setPaymentDone] = useState(initialPayment);
+  const [serviceDone, setServiceDone] = useState(initialService);
   const [products, setProducts] = useState(initialProducts);
-  const done: Record<string, boolean> = { whatsapp: whatsappDone, payment: paymentDone, product: products > 0 };
+  const done: Record<string, boolean> = { whatsapp: whatsappDone, payment: paymentDone, service: serviceDone, product: products > 0 };
   const firstOpen = STEPS.find((s) => !done[s]);
   const [step, setStep] = useState<Step>(firstOpen ? "welcome" : "done");
 
@@ -53,7 +54,7 @@ export function SetupGuide({ store, hasPayment: initialPayment, productsCount: i
   };
   const leave = () => {
     // With something still missing, don't bounce straight back here.
-    if (!whatsappDone || !paymentDone || products === 0) {
+    if (!whatsappDone || !paymentDone || !serviceDone || products === 0) {
       document.cookie = `${SETUP_LATER_COOKIE}=${store.id}; path=/; max-age=${SETUP_LATER_DAYS * 86400}; samesite=lax`;
     }
     router.push("/dashboard?tab=orders");
@@ -115,6 +116,16 @@ export function SetupGuide({ store, hasPayment: initialPayment, productsCount: i
               onSkip={() => skip("payment")}
             />
           )}
+          {step === "service" && (
+            <ServiceStep
+              store={store}
+              onSaved={() => {
+                setServiceDone(true);
+                goNext("service");
+              }}
+              onSkip={() => skip("service")}
+            />
+          )}
           {step === "product" && (
             <ProductStep
               store={store}
@@ -140,6 +151,7 @@ export function SetupGuide({ store, hasPayment: initialPayment, productsCount: i
 const LABELS: Record<string, string> = {
   whatsapp: "Your WhatsApp number, where orders arrive",
   payment: "How customers pay you",
+  service: "How customers get their order",
   product: "Your first product",
 };
 
@@ -333,6 +345,96 @@ function PaymentStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <Button type="submit" className="mt-5 w-full" size="lg" disabled={busy || !bank}>
+        {busy ? "Saving…" : "Save and continue"}
+      </Button>
+      <SkipLink onSkip={onSkip} />
+    </form>
+  );
+}
+
+const SERVICE_CHOICES = [
+  { id: "pickup", name: "Pickup", note: "Customers collect from you", fee: false, place: true },
+  { id: "delivery", name: "Delivery", note: "You deliver to the customer", fee: true, place: false },
+  { id: "online", name: "Online delivery", note: "Sent online, e.g. top-up codes", fee: false, place: false },
+] as const;
+
+function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => void; onSkip: () => void }) {
+  // The Free plan allows 2 services; more can be added later in Services.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [fee, setFee] = useState("");
+  const [place, setPlace] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = (id: string) =>
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= 2 ? [c[1], id] : [...c, id]));
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chosen.length) return setError("Choose at least one way customers get their order.");
+    const feeCents = chosen.includes("delivery") && fee.trim() ? parseDollarsToCents(fee) : 0;
+    if (!Number.isFinite(feeCents) || feeCents < 0) return setError("Enter a delivery fee, e.g. 3.00, or leave it empty for free delivery.");
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = SERVICE_CHOICES.filter((c) => chosen.includes(c.id)).map((c) => ({
+        store_id: store.id,
+        name: c.id === "pickup" && place.trim() ? `Pickup @ ${place.trim().slice(0, 40)}` : c.name,
+        description: c.note,
+        fee_cents: c.id === "delivery" ? feeCents : 0,
+        is_active: true,
+      }));
+      const { error: err } = await createBrowserSupabaseClient().from("services").insert(rows);
+      if (err) throw err;
+      await refreshStore(store.slug);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save}>
+      <StepHeader emoji="🚚" title="How do customers get their order?" text="Customers choose one at checkout. Pick up to 2 now; you can add more later in Services." />
+      <div className="space-y-2">
+        {SERVICE_CHOICES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => toggle(c.id)}
+            aria-pressed={chosen.includes(c.id)}
+            className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left ${
+              chosen.includes(c.id) ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500 dark:bg-emerald-950" : "hover:bg-muted/50"
+            }`}
+          >
+            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${chosen.includes(c.id) ? "border-emerald-600 bg-emerald-600 text-white" : ""}`}>
+              {chosen.includes(c.id) ? <Check className="h-3.5 w-3.5" /> : null}
+            </span>
+            <span>
+              <span className="block text-sm font-semibold">{c.name}</span>
+              <span className="block text-xs text-muted-foreground">{c.note}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {chosen.includes("pickup") && (
+        <div className="mt-3">
+          <Label htmlFor="pickup-place">Pickup place <span className="font-normal text-muted-foreground">(optional)</span></Label>
+          <Input id="pickup-place" value={place} onChange={(e) => setPlace(e.target.value)} className="mt-1 text-base" placeholder="e.g. Kiulap, Gadong" />
+        </div>
+      )}
+      {chosen.includes("delivery") && (
+        <div className="mt-3">
+          <Label htmlFor="delivery-fee">Delivery fee (BND) <span className="font-normal text-muted-foreground">(empty = free)</span></Label>
+          <Input id="delivery-fee" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} className="mt-1 text-base" placeholder="3.00" />
+        </div>
+      )}
+
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      <Button type="submit" className="mt-5 w-full" size="lg" disabled={busy || !chosen.length}>
         {busy ? "Saving…" : "Save and continue"}
       </Button>
       <SkipLink onSkip={onSkip} />

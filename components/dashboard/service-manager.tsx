@@ -98,7 +98,7 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
   }
 
   async function handleDeleteService(id: string) {
-    if (!confirm("Delete this service?")) return;
+    if (!confirm("Delete this delivery option?")) return;
     const supabase = createBrowserSupabaseClient();
     const { error: delErr } = await supabase
       .from("services")
@@ -190,13 +190,13 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
         <div>
-          <CardTitle>Services</CardTitle>
+          <CardTitle>Delivery options</CardTitle>
           <CardDescription>
-            Add delivery or pickup options for your {BRAND_NAME} store.
+            How customers get their order from your {BRAND_NAME} store: pickup, delivery or online delivery. Customers choose one at checkout.
           </CardDescription>
           {subscription && (
             <p className="text-sm text-muted-foreground">
-              {services.length}/{serviceLimit === Infinity ? '∞' : serviceLimit} services used
+              {services.length}/{serviceLimit === Infinity ? '∞' : serviceLimit} delivery options used
             </p>
           )}
           {subscription && !canAddService ? (
@@ -206,7 +206,7 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
               </div>
               <div className="flex-1">
                 <p className="text-sm font-medium text-purple-800 dark:text-purple-200">
-                  Service limit reached
+                  Delivery option limit reached
                 </p>
                 <p className="text-xs text-purple-600 dark:text-purple-400">
                   Upgrade to add more delivery methods
@@ -224,7 +224,7 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
               </div>
               <div className="flex-1">
                 <p className="text-sm font-medium text-blue-800 dark:text-blue-200">
-                  Approaching service limit
+                  Approaching delivery option limit
                 </p>
                 <p className="text-xs text-blue-600 dark:text-blue-400">
                   Add more delivery options with an upgrade
@@ -239,13 +239,13 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
         </div>
         <Button type="button" size="sm" className="gap-1" disabled={!canAddService} onClick={openCreate}>
           <Plus className="size-4" aria-hidden />
-          Add service
+          Add delivery option
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
         {services.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No services yet. Add your first service.
+            No delivery options yet. Add pickup, delivery or online delivery so customers can check out.
           </p>
         ) : (
           <ul className="divide-y rounded-lg border">
@@ -297,10 +297,10 @@ const ServiceManager = memo(function ServiceManager({ storeId, initialServices, 
           <form onSubmit={(e) => void handleSave(e)}>
             <DialogHeader>
               <DialogTitle>
-                {editingId ? "Edit service" : "New service"}
+                {editingId ? "Edit delivery option" : "New delivery option"}
               </DialogTitle>
               <DialogDescription>
-                Set details for the service.
+                For example &ldquo;Pickup @ Kiulap&rdquo; (free) or &ldquo;Delivery&rdquo; with a fee.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-2">

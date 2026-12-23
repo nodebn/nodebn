@@ -130,7 +130,7 @@ export function planFeatures(plan: string | null | undefined): string[] {
     "Shopper app icon & order updates",
     count(l.products, "product", "products"),
     count(l.categories, "category", "categories"),
-    count(l.services, "service", "services"),
+    count(l.services, "delivery option", "delivery options"),
     count(l.promos, "promo code", "promo codes"),
     l.payments === Infinity ? "All payment methods" : count(l.payments, "payment method", "payment methods"),
   ];

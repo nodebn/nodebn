@@ -365,6 +365,20 @@ function DashboardClientComponent({
         return null;
       })()}
 
+      {store && !services.some((sv) => sv.is_active) && (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/50">
+          <p className="font-semibold text-red-900 dark:text-red-100">🚚 Customers can&apos;t order yet</p>
+          <p className="mt-1 text-sm text-red-800 dark:text-red-200">
+            Add at least one way customers get their order (pickup, delivery or online delivery). Checkout can&apos;t finish without one.
+          </p>
+          {activeTab !== 'services' && (
+            <Button size="sm" className="mt-3" asChild>
+              <a href="/dashboard?tab=services">Add delivery or pickup</a>
+            </Button>
+          )}
+        </div>
+      )}
+
       {clientSubscription && hasExceededLimits && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 dark:bg-amber-950 dark:border-amber-800">
           <div className="flex items-start gap-3">
@@ -380,7 +394,7 @@ function DashboardClientComponent({
               </p>
               <ul className="space-y-1 text-sm text-amber-800 dark:text-amber-200">
                 {limitExceeded.products && <li>• Products: {counts.products} of {formatLimit(limits.products)} (remove {counts.products - limits.products} or upgrade)</li>}
-                {limitExceeded.services && <li>• Services: {counts.services} of {formatLimit(limits.services)} (remove {counts.services - limits.services} or upgrade)</li>}
+                {limitExceeded.services && <li>• Delivery options: {counts.services} of {formatLimit(limits.services)} (remove {counts.services - limits.services} or upgrade)</li>}
                 {limitExceeded.promos && <li>• Promo codes: {counts.promos} of {formatLimit(limits.promos)} (remove {counts.promos - limits.promos} or upgrade)</li>}
                 {limitExceeded.categories && <li>• Categories: {counts.categories} of {formatLimit(limits.categories)} (remove {counts.categories - limits.categories} or upgrade)</li>}
                 {limitExceeded.payments && <li>• Payment methods: {counts.payments} of {formatLimit(limits.payments)} (remove {counts.payments - limits.payments} or upgrade)</li>}
@@ -534,6 +548,7 @@ function DashboardClientComponent({
                     hasWhatsapp={Boolean(store.whatsapp_number?.trim())}
                     productsCount={productsCount}
                     activePayments={payments.filter((p) => p.is_active).length}
+                    activeServices={services.filter((sv) => sv.is_active).length}
                     ordersCount={ordersCount}
                     onGo={(tab) => handleTabChange(tab)}
                   />
