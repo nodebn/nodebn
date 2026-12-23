@@ -891,8 +891,13 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                   checked={enableFulfilmentScheduling}
                   onCheckedChange={(checked) => setEnableFulfilmentScheduling(checked === true)}
                 />
-                <Label htmlFor="fulfilment-scheduling">Enable Fulfilment Scheduling</Label>
+                <Label htmlFor="fulfilment-scheduling">Customers choose a date &amp; time for this product</Label>
               </div>
+              {enableFulfilmentScheduling && (
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  Choose which dates are open in Store settings → Order dates.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="product-price">Price (BND)</Label>

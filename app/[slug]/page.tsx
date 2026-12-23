@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getStoreFulfilment } from "@/lib/store-fulfilment";
 import Link from "next/link";
 import { linkPreview } from "@/lib/link-preview";
 import { cache } from "react";
@@ -233,6 +234,7 @@ export default async function StorePage({ params }: PageProps) {
   }
 
   // Everything below only needs the store, so load it all at once.
+  const fulfilmentPromise = getStoreFulfilment(store.id);
   const categoriesPromise = getCategoriesForStore(store.id);
   const [subscription, counts, categoryRows, products] = await Promise.all([
     store.owner_id ? getSubscriptionForUser(store.owner_id) : Promise.resolve({ plan: 'free', status: 'active' }),
@@ -248,6 +250,8 @@ export default async function StorePage({ params }: PageProps) {
       ),
     ),
   ]);
+
+  const fulfilment = await fulfilmentPromise;
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
@@ -281,6 +285,7 @@ export default async function StorePage({ params }: PageProps) {
               ownerId={store.owner_id || ''}
               sellerWhatsappNumber={store.whatsapp_number}
               subscription={subscription}
+              fulfilment={fulfilment}
               initialCounts={counts}
             />
           </aside>

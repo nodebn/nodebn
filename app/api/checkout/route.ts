@@ -8,6 +8,8 @@ import { sendPushToUser } from '@/lib/push';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
 import { getStorePlan } from '@/lib/store-plan';
 import { hasOrderAlerts, showsBranding } from '@/lib/plans';
+import { checkChoice } from '@/lib/fulfilment';
+import { getStoreFulfilment } from '@/lib/store-fulfilment';
 import { refreshStorePages } from "@/lib/refresh-store";
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
@@ -127,6 +129,22 @@ export async function POST(request: NextRequest) {
     finalBankName = paymentData.bank_name;
   }
 
+
+    // Scheduled products: the date and time must be one the seller offers
+    // right now (their own dates and cut-off, if they use them).
+    const productIds = Array.from(new Set(cartItems.map((i) => i.productId).filter(Boolean)));
+    if (productIds.length) {
+      const { data: scheduled } = await supabase
+        .from('products')
+        .select('id')
+        .eq('store_id', storeId)
+        .eq('enable_fulfilment_scheduling', true)
+        .in('id', productIds);
+      if (scheduled?.length) {
+        const problem = checkChoice(await getStoreFulfilment(storeId), customer.fulfilmentDate, customer.fulfilmentTime);
+        if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+      }
+    }
 
     // "Powered by NodeBN" follows the store's plan right now, not the plan the
     // shopper's page had when it was opened (it may be older than an upgrade).
