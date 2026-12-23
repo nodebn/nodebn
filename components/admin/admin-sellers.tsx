@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PLANS, daysUntil, effectivePlanId, formatPlanDate, getPlan, paymentReference, type PlanId } from "@/lib/plans";
+import { STORE_CATEGORIES } from "@/lib/store-categories";
 
 export type SellerRow = {
   user_id: string;
@@ -21,9 +22,11 @@ export type SellerRow = {
   products: number;
   orders_30d: number;
   last_order: string | null;
+  category?: string | null;
+  show_in_discover?: boolean;
 };
 
-type Filter = "all" | "paid" | "trial" | "ending" | "free";
+type Filter = "all" | "paid" | "trial" | "ending" | "free" | "nocat";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
@@ -31,6 +34,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "trial", label: "On trial" },
   { id: "ending", label: "Ending in 7 days" },
   { id: "free", label: "Free" },
+  { id: "nocat", label: "No category" },
 ];
 
 /** The plan a seller has right now, as the site treats it. */
@@ -74,6 +78,7 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
       if (filter === "trial" && !trial) return false;
       if (filter === "free" && plan !== "free") return false;
       if (filter === "ending" && !(left !== null && left <= 7)) return false;
+      if (filter === "nocat" && (s.category || !s.store_slug)) return false;
       if (!q) return true;
       return [s.email, s.store_name, s.store_slug, paymentReference(s.store_slug)]
         .some((v) => v?.toLowerCase().includes(q));
@@ -120,6 +125,26 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
       setError(e instanceof Error ? e.message : "Could not update the plan.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const [rowState, setRowState] = useState<Record<string, string>>({});
+  const saveStore = async (s: SellerRow, change: { category?: string | null; showInDiscover?: boolean }) => {
+    setRowState((r) => ({ ...r, [s.user_id]: "Saving…" }));
+    try {
+      const res = await fetch("/api/admin/store", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: s.user_id, ...change }),
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Could not save.");
+      setSellers((list) => list.map((x) => (x.user_id === s.user_id ? { ...x, category: json.category, show_in_discover: json.show_in_discover } : x)));
+      setRowState((r) => ({ ...r, [s.user_id]: "Saved ✓" }));
+      setTimeout(() => setRowState((r) => ({ ...r, [s.user_id]: "" })), 2500);
+    } catch (e) {
+      setRowState((r) => ({ ...r, [s.user_id]: e instanceof Error ? e.message : "Could not save." }));
     }
   };
 
@@ -186,9 +211,38 @@ export function AdminSellers({ sellers: initial }: { sellers: SellerRow[] }) {
                   {plan !== "free" ? (s.end_date ? ` · until ${formatPlanDate(s.end_date)}${left !== null && left <= 7 ? ` (${left <= 0 ? "today" : `${left} day${left === 1 ? "" : "s"}`})` : ""}` : " · no end date") : ""}
                 </p>
               </div>
-              <Button size="sm" variant="outline" className="shrink-0" onClick={() => open(s)}>
-                Change plan
-              </Button>
+              <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:items-end">
+                {s.store_slug && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`Category for ${s.store_name ?? "store"}`}
+                      value={s.category ?? ""}
+                      onChange={(e) => saveStore(s, { category: e.target.value || null })}
+                      className="h-8 rounded-md border bg-background px-2 text-xs"
+                    >
+                      <option value="">No category</option>
+                      {STORE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      aria-pressed={s.show_in_discover !== false}
+                      onClick={() => saveStore(s, { showInDiscover: s.show_in_discover === false })}
+                      className={`h-8 rounded-md border px-2 text-xs ${
+                        s.show_in_discover !== false ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "text-muted-foreground"
+                      }`}
+                      title="Show this store on the public Discover page"
+                    >
+                      {s.show_in_discover !== false ? "✓ On Discover" : "Hidden from Discover"}
+                    </button>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  {rowState[s.user_id] ? <span className="text-xs text-muted-foreground">{rowState[s.user_id]}</span> : null}
+                  <Button size="sm" variant="outline" onClick={() => open(s)}>
+                    Change plan
+                  </Button>
+                </div>
+              </div>
             </div>
           );
         })}
