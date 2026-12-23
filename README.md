@@ -193,8 +193,9 @@ The schema started from `supabase/setup.sql`. Later changes are in
 | `20261223030000_poster_usage.sql` | Adds `poster_usage` (counts Free plans' weekly poster), server only |
 | `20261223040000_order_dates.sql` | Adds `available_dates` and `time_slots` to `store_fulfillment_settings`, server only |
 | `20261223050000_store_cover.sql` | Adds `stores.cover_url`; `theme_color` must be a hex colour and `cover_url` https |
+| `20261223060000_store_verified.sql` | Adds `stores.is_verified` and a guard so only the server (admin) can change it |
 
-All twelve are applied to the production database. To run one, paste it into
+All thirteen are applied to the production database. To run one, paste it into
 Supabase **SQL Editor** and click **Run**. Each is safe to run twice.
 
 To see what's live, run `supabase/checks/security_check.sql` in the SQL Editor.
@@ -407,6 +408,12 @@ and such stores aren't listed on Discover.
   it is readable (4.5:1). The cover is `stores.cover_url` or else the first
   product photo. `theme_color` must be a hex colour and `cover_url` https
   (database checks), because both reach the page's styling.
+- **Verified tick and customers line** (`lib/store-trust.ts`): a tick in the
+  store colour next to the name for stores the admin verified in `/admin`
+  (`stores.is_verified`), shown only on Pro and Business (`showsVerifiedTick`).
+  A database guard stops sellers changing `is_verified` themselves. Under the
+  pills: "✓ 50+ customers · On NodeBN since Apr 2026", counting different
+  WhatsApp numbers with a non-cancelled order, rounded down, shown from 20.
 - `globals.css` uses `overflow-x: clip` (not only `hidden`) on `html, body`, so
   `position: sticky` works.
 

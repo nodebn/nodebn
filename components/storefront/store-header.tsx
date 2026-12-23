@@ -7,6 +7,7 @@ import { Check, Share2 } from "lucide-react";
 import { BRAND_NAME } from "@/lib/brand";
 import type { StoreHighlights } from "@/lib/store-highlights";
 import { cn } from "@/lib/utils";
+import { customersLabel, type StoreTrust } from "@/lib/store-trust";
 import { BankIcon, DeliveryIcon } from "@/components/storefront/delivery-icon";
 
 
@@ -17,9 +18,10 @@ export type StoreBranding = {
   logo_url: string | null;
 };
 
-type StoreHeaderProps = StoreBranding & { highlights?: StoreHighlights; cover?: string | null };
+type StoreHeaderProps = StoreBranding & { highlights?: StoreHighlights; cover?: string | null; verified?: boolean; trust?: StoreTrust };
 
-export function StoreHeader({ name, description, logo_url, highlights, cover }: StoreHeaderProps) {
+export function StoreHeader({ name, description, logo_url, highlights, cover, verified = false, trust }: StoreHeaderProps) {
+  const customers = trust ? customersLabel(trust.customers) : null;
   const [copied, setCopied] = useState(false);
 
   async function handleShare() {
@@ -95,7 +97,10 @@ export function StoreHeader({ name, description, logo_url, highlights, cover }: 
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className={cn("font-bold leading-tight tracking-tight text-foreground", cover ? "text-[22px] sm:text-[28px]" : "truncate text-xl sm:text-2xl")}>{name}</h1>
+            <h1 className={cn("flex items-center gap-1.5 font-bold leading-tight tracking-tight text-foreground", cover ? "text-[22px] sm:text-[28px]" : "text-xl sm:text-2xl")}>
+              <span className={cn(!cover && "truncate")}>{name}</span>
+              {verified ? <VerifiedTick /> : null}
+            </h1>
             {description ? (
               <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted-foreground sm:text-sm">{description}</p>
             ) : null}
@@ -109,6 +114,14 @@ export function StoreHeader({ name, description, logo_url, highlights, cover }: 
                 Taking orders
               </li>
             ) : null}
+        {customers ? (
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[12.5px] font-medium text-zinc-600 dark:text-zinc-300">
+            <Check className="size-3.5 text-emerald-600" strokeWidth={3} aria-hidden />
+            <span>{customers}</span>
+            {trust?.since ? <span className="text-zinc-400" aria-hidden>·</span> : null}
+            {trust?.since ? <span>On NodeBN since {trust.since}</span> : null}
+          </p>
+        ) : null}
             {highlights.delivery.slice(0, 2).map((d) => (
               <li key={d} className="flex max-w-[60vw] items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
                 <DeliveryIcon name={d} className="size-3.5 shrink-0 text-zinc-500" />
@@ -128,5 +141,20 @@ export function StoreHeader({ name, description, logo_url, highlights, cover }: 
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** Verified tick, in the store's own colour. Shown only for stores the NodeBN admin has checked. */
+function VerifiedTick() {
+  return (
+    <span className="inline-flex shrink-0" title="Verified by NodeBN" role="img" aria-label="Verified store">
+      <svg viewBox="0 0 24 24" className="size-[1.05em]" aria-hidden>
+        <path
+          fill="var(--accent)"
+          d="M12 1.5l2.4 1.8 3-.2 1 2.8 2.6 1.6-.6 2.9 1.2 2.7-2.1 2.1-.2 3-2.9.7-1.6 2.5-2.8-1-2.8 1-1.6-2.5-2.9-.7-.2-3L1.4 13l1.2-2.7L2 7.5l2.6-1.6 1-2.8 3 .2z"
+        />
+        <path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }

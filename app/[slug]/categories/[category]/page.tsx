@@ -13,13 +13,14 @@ import { getStoreHighlights } from "@/lib/store-highlights";
 import { getStoreAccent } from "@/lib/store-accent";
 import { accentVars } from "@/lib/accent";
 import { storeCover } from "@/lib/store-cover";
+import { getStoreTrust } from "@/lib/store-trust";
 import { Toaster } from "@/components/storefront/toast";
 import { BRAND_NAME } from "@/lib/brand";
 import { getPublicSupabase, getServerSupabase } from "@/lib/supabase/public";
 import type { StorefrontProduct } from "@/components/storefront/product-grid";
 import { storeAppMetadata } from "@/lib/store-icons";
 import { QuietRefresh } from "@/components/storefront/quiet-refresh";
-import { showsBranding } from "@/lib/plans";
+import { showsBranding, showsVerifiedTick } from "@/lib/plans";
 import { getStorePlan, storeTitle } from "@/lib/store-plan";
 
 type PageProps = {
@@ -32,7 +33,7 @@ const getStoreBySlug = cache(async function getStoreBySlug(slug: string) {
 
   const { data: store, error } = await supabase
     .from("stores")
-    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, updated_at, theme_color, cover_url")
+    .select("id, name, slug, description, logo_url, whatsapp_number, owner_id, updated_at, theme_color, cover_url, is_verified, created_at")
     .eq("slug", normalized)
     .eq("is_active", true)
     .maybeSingle();
@@ -249,7 +250,7 @@ export default async function CategoryPage({ params }: PageProps) {
   }, {} as Record<string, string>);
   const products = await getProductsForCategory(store.id, decodedCategory, categoryMap);
 
-  const [fulfilment, highlights, accent] = await Promise.all([fulfilmentPromise, getStoreHighlights(store.id), getStoreAccent(store)]);
+  const [fulfilment, highlights, accent, trust] = await Promise.all([fulfilmentPromise, getStoreHighlights(store.id), getStoreAccent(store), getStoreTrust(store.id, store.created_at)]);
   const cover = storeCover(store.cover_url, products, categoryRows);
 
   return (
@@ -260,6 +261,8 @@ export default async function CategoryPage({ params }: PageProps) {
         logo_url={store.logo_url}
         highlights={highlights}
         cover={cover}
+        verified={showsVerifiedTick(subscription.plan, store.is_verified)}
+        trust={trust}
       />
       <Toaster />
       <main className="mx-auto max-w-6xl px-4 pb-28 pt-3 sm:px-6 sm:pt-6 lg:pb-10">
