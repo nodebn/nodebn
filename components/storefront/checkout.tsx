@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/accordion";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/storefront/toast";
+import { CashIcon, DeliveryIcon } from "@/components/storefront/delivery-icon";
 
 const BANK_LOGOS: Record<string, string> = {
   'Baiduri Bank': '/images/banks/baiduri.svg',
@@ -433,7 +434,6 @@ const ServiceCard = memo(function ServiceCard({
   validationErrors: string[];
   currency?: string;
 }) {
-  const icon = (n: string) => (/pick|collect|ambil/i.test(n) ? "📍" : /online|digital|code|email/i.test(n) ? "⚡" : "🚚");
   return (
     <Box id="checkout-service" title="Delivery option" error={validationErrors.includes("service") && "Choose how you'll get your order."}>
       {loaded && services.length === 0 ? (
@@ -446,7 +446,7 @@ const ServiceCard = memo(function ServiceCard({
         <div role="radiogroup" aria-label="Delivery option" className="space-y-2">
           {services.map((service) => (
             <ChoiceRow key={service.id} on={selectedService === service.id} onClick={() => setSelectedService(service.id)}>
-              <span className="text-lg" aria-hidden>{icon(service.name)}</span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"><DeliveryIcon name={service.name} className="size-[18px]" /></span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{service.name}</span>
                 <span className="block text-xs text-zinc-500">
@@ -485,7 +485,7 @@ const PaymentCard = memo(function PaymentCard({
             return (
               <ChoiceRow key={payment.id} on={selectedPayment === payment.id} onClick={() => setSelectedPayment(payment.id)}>
                 {cod ? (
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-lg" aria-hidden>💵</span>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><CashIcon className="size-[18px]" /></span>
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
