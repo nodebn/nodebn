@@ -5,6 +5,7 @@ import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOr
 import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
 import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
+import { OrderDatesCard } from "@/components/dashboard/order-dates-card";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
@@ -667,7 +668,10 @@ function DashboardClientComponent({
           </TabsList>
           <TabsContent value="settings" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
             {tabStates.settings === 'loading' ? <TabLoading /> : (
-              <StoreSettingsForm store={store} ownerId={userId} />
+              <div className="space-y-6">
+                <StoreSettingsForm store={store} ownerId={userId} />
+                <OrderDatesCard scheduledProducts={products.filter((p) => p.enable_fulfilment_scheduling).length} />
+              </div>
             )}
           </TabsContent>
           <TabsContent value="categories" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">

@@ -1,6 +1,7 @@
 "use client";
 
 import { showsBranding } from "@/lib/plans";
+import { EMPTY_SETTINGS, bruneiToday, dateLabel, openDates, slotLabel, timeSlots, type FulfilmentSettings } from "@/lib/fulfilment";
 import { OrderPlacedDialog } from "@/components/storefront/order-placed-dialog";
 import { saveLastOrder } from "@/lib/last-order";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -84,7 +85,7 @@ export function formatWhatsAppOrderMessage(
     `  • *Name:* ${customer.name.trim()}`,
     `  • *Service:* ${customer.address.trim()}`,
     customer.notes.trim() && customer.notes.trim() !== `Service: ${customer.address.trim()}` ? `  • *Notes:* ${customer.notes.trim()}` : "",
-    customer.fulfilmentDate && customer.fulfilmentTime ? `  • *Fulfilment:* ${customer.fulfilmentDate} at ${customer.fulfilmentTime}` : "",
+    customer.fulfilmentDate && customer.fulfilmentTime ? `  • *Fulfilment:* ${dateLabel(customer.fulfilmentDate)} at ${slotLabel(customer.fulfilmentTime)}` : "",
     "",
     "*Items:*",
   ];
@@ -215,6 +216,8 @@ type CheckoutProps = {
   sellerWhatsappNumber: string | null;
   subscription: { plan: string; status: string };
   initialCounts: { products: number; services: number; promos: number; categories: number; payments: number };
+  /** The seller's order dates and times for scheduled products. */
+  fulfilment?: FulfilmentSettings;
 };
 
 type Service = {
@@ -625,6 +628,7 @@ const CheckoutInner = memo(function Checkout({
   storeName,
   sellerWhatsappNumber,
   subscription: serverSubscription,
+  fulfilment: schedule = EMPTY_SETTINGS,
 }: CheckoutProps) {
   // Add error state for better error handling
   const [checkoutError] = useState<string | null>(null);
@@ -654,6 +658,15 @@ const CheckoutInner = memo(function Checkout({
   const subscription = serverSubscription;
   const [productStocks, setProductStocks] = useState<Record<string, ProductStockData>>({});
   const [hasFulfilmentScheduling, setHasFulfilmentScheduling] = useState(false);
+  // The seller's open dates (only when they use their own dates) and times.
+  const scheduleDates = useMemo(() => (schedule.enabled ? openDates(schedule) : []), [schedule]);
+  const scheduleSlots = useMemo(() => timeSlots(schedule), [schedule]);
+  const noDatesOpen = hasFulfilmentScheduling && schedule.enabled && scheduleDates.length === 0;
+  useEffect(() => {
+    // A date that has closed since it was picked can't be used any more.
+    if (schedule.enabled && fulfilmentDate && !scheduleDates.includes(fulfilmentDate)) setFulfilmentDate("");
+    if (fulfilmentTime && !scheduleSlots.includes(fulfilmentTime)) setFulfilmentTime("");
+  }, [schedule.enabled, scheduleDates, scheduleSlots, fulfilmentDate, fulfilmentTime]);
 
   const cartForThisStore = useMemo(() => {
     if (cartStoreId !== storeId) return [];
@@ -812,7 +825,7 @@ const CheckoutInner = memo(function Checkout({
       if ((whatsappCountry + whatsappNumberInput.replace(/\D/g, '')).length !== 11) errors.push("whatsapp");
       if (!selectedService || !services.find(s => s.id === selectedService)) errors.push("service");
       if (!selectedPayment || !payments.find(p => p.id === selectedPayment)) errors.push("payment");
-      if (hasFulfilmentScheduling && !fulfilmentDate) errors.push("fulfilmentDate");
+      if (hasFulfilmentScheduling && (!fulfilmentDate || noDatesOpen)) errors.push("fulfilmentDate");
       if (hasFulfilmentScheduling && !fulfilmentTime) errors.push("fulfilmentTime");
       setValidationErrors(errors);
 
@@ -960,41 +973,58 @@ const CheckoutInner = memo(function Checkout({
               <CardTitle className="text-lg font-normal">When do you want your order?</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {noDatesOpen ? (
+                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                  No dates are open for orders right now. Please message the store on WhatsApp to arrange a date.
+                </p>
+              ) : (
+              <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="fulfilment-date">Preferred Date <span className="text-red-500">*</span></Label>
-                  <Input
-                    id="fulfilment-date"
-                    type="date"
-                    value={fulfilmentDate}
-                    onChange={(e) => setFulfilmentDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className={cn(validationErrors.includes("fulfilmentDate") && "border-red-500")}
-                  />
+                  <Label htmlFor="fulfilment-date">Date <span className="text-red-500">*</span></Label>
+                  {schedule.enabled ? (
+                    <div id="fulfilment-date" role="radiogroup" aria-label="Date" className={cn("flex flex-wrap gap-2", validationErrors.includes("fulfilmentDate") && "rounded-lg ring-1 ring-red-500 p-1")}>
+                      {scheduleDates.slice(0, 30).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          role="radio"
+                          aria-checked={fulfilmentDate === d}
+                          onClick={() => setFulfilmentDate(d)}
+                          className={cn(
+                            "rounded-lg border px-3 py-2 text-sm",
+                            fulfilmentDate === d ? "border-orange-500 bg-orange-500 font-semibold text-white" : "border-gray-200 hover:bg-gray-50",
+                          )}
+                        >
+                          {dateLabel(d)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <Input
+                      id="fulfilment-date"
+                      type="date"
+                      value={fulfilmentDate}
+                      onChange={(e) => setFulfilmentDate(e.target.value)}
+                      min={bruneiToday()}
+                      className={cn(validationErrors.includes("fulfilmentDate") && "border-red-500")}
+                    />
+                  )}
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="fulfilment-time">Preferred Time <span className="text-red-500">*</span></Label>
+                  <Label htmlFor="fulfilment-time">Time <span className="text-red-500">*</span></Label>
                   <Select value={fulfilmentTime} onValueChange={setFulfilmentTime}>
-                    <SelectTrigger className={cn(validationErrors.includes("fulfilmentTime") && "border-red-500")}>
+                    <SelectTrigger id="fulfilment-time" className={cn(validationErrors.includes("fulfilmentTime") && "border-red-500")}>
                       <SelectValue placeholder="Select time" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="09:00">9:00 AM</SelectItem>
-                      <SelectItem value="10:00">10:00 AM</SelectItem>
-                      <SelectItem value="11:00">11:00 AM</SelectItem>
-                      <SelectItem value="12:00">12:00 PM</SelectItem>
-                      <SelectItem value="13:00">1:00 PM</SelectItem>
-                      <SelectItem value="14:00">2:00 PM</SelectItem>
-                      <SelectItem value="15:00">3:00 PM</SelectItem>
-                      <SelectItem value="16:00">4:00 PM</SelectItem>
-                      <SelectItem value="17:00">5:00 PM</SelectItem>
-                      <SelectItem value="18:00">6:00 PM</SelectItem>
-                      <SelectItem value="19:00">7:00 PM</SelectItem>
-                      <SelectItem value="20:00">8:00 PM</SelectItem>
+                      {scheduleSlots.map((t) => (
+                        <SelectItem key={t} value={t}>{slotLabel(t)}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+              )}
             </CardContent>
           </Card>
         )}

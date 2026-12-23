@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getStoreFulfilment } from "@/lib/store-fulfilment";
 import Link from "next/link";
 import { linkPreview } from "@/lib/link-preview";
 import { cache } from "react";
@@ -231,6 +232,7 @@ export default async function CategoryPage({ params }: PageProps) {
     notFound();
   }
 
+  const fulfilmentPromise = getStoreFulfilment(store.id);
   // Load independent data at the same time; products need the categories first.
   const [subscription, counts, categoryRows] = await Promise.all([
     store.owner_id ? getSubscriptionForUser(store.owner_id) : Promise.resolve({ plan: 'free', status: 'active' }),
@@ -242,6 +244,8 @@ export default async function CategoryPage({ params }: PageProps) {
     return map;
   }, {} as Record<string, string>);
   const products = await getProductsForCategory(store.id, decodedCategory, categoryMap);
+
+  const fulfilment = await fulfilmentPromise;
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] bg-gradient-to-b from-zinc-100/90 via-[hsl(var(--background))] to-zinc-50/80 dark:from-zinc-950 dark:via-[hsl(var(--background))] dark:to-zinc-950">
@@ -273,6 +277,7 @@ export default async function CategoryPage({ params }: PageProps) {
               ownerId={store.owner_id || ''}
               sellerWhatsappNumber={store.whatsapp_number}
               subscription={subscription}
+              fulfilment={fulfilment}
               initialCounts={counts}
             />
           </aside>
