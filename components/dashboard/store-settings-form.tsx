@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, memo } from "react";
+import { useEffect, useState, memo } from "react";
 import { STORE_CATEGORIES } from "@/lib/store-categories";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { ExternalLink, Upload } from "lucide-react";
 import imageCompression from 'browser-image-compression';
 
 import { ACCENT_PRESETS, normalizeHex, UNSET_THEME } from "@/lib/accent";
+import { THEME_CHANGED_EVENT } from "@/components/dashboard/colour-card";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { slugify } from "@/lib/slugify";
 import type { DashboardStore } from "@/components/dashboard/types";
@@ -80,6 +81,15 @@ const StoreSettingsForm = memo(function StoreSettingsForm({ store, ownerId }: Pr
   const initialColour = normalizeHex(store.theme_color);
   // "auto" = from the logo (also what the old default colour means).
   const [colour, setColour] = useState<string>(initialColour && initialColour !== UNSET_THEME ? initialColour : "auto");
+  // A colour picked on the dashboard card shows here too.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const c = normalizeHex((e as CustomEvent<string>).detail);
+      if (c) setColour(c);
+    };
+    window.addEventListener(THEME_CHANGED_EVENT, on);
+    return () => window.removeEventListener(THEME_CHANGED_EVENT, on);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -6,6 +6,7 @@ import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
 import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
 import { VerifiedCard } from "@/components/dashboard/verified-card";
+import { ColourCard } from "@/components/dashboard/colour-card";
 import { OrderDatesCard } from "@/components/dashboard/order-dates-card";
 import { BottomNav } from "@/components/dashboard/nav/bottom-nav";
 import { MoreSheet } from "@/components/dashboard/nav/more-sheet";
@@ -532,6 +533,13 @@ function DashboardClientComponent({
             <div className="space-y-6">
               {section("orders", (
                 <div className="space-y-4">
+                  <ColourCard
+                    storeId={store.id}
+                    storeName={store.name}
+                    storeSlug={store.slug}
+                    ownerId={userId}
+                    themeColor={store.theme_color}
+                  />
                   <VerifiedCard
                     storeId={store.id}
                     storeName={store.name}
