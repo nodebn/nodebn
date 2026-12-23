@@ -226,7 +226,7 @@ export function OrderPlacedDialog({
                   aria-label="Order updates"
                   disabled={busy || mode === "following"}
                   onClick={notifyMe}
-                  className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", mode === "following" ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}
+                  className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors after:absolute after:-inset-2 after:content-['']", mode === "following" ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}
                 >
                   <span className={cn("absolute top-1 size-5 rounded-full bg-white shadow transition-all", mode === "following" ? "left-6" : "left-1")} />
                 </button>
