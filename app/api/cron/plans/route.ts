@@ -35,7 +35,7 @@ type Sub = {
 
 type Kind = "7d" | "1d" | "ended";
 
-function message(kind: Kind, planName: string, endDate: string, trial: boolean) {
+function message(kind: Kind, planName: string, endDate: string, trial: boolean, verified = false) {
   const date = formatPlanDate(endDate);
   const what = trial ? `${planName} trial` : `${planName} plan`;
   const act = trial ? "Upgrade" : "Renew";
@@ -43,24 +43,25 @@ function message(kind: Kind, planName: string, endDate: string, trial: boolean) 
     const days = Math.max(2, Math.ceil((new Date(endDate).getTime() - Date.now()) / DAY));
     return {
       title: `Your ${what} ends in ${days} days`,
-      body: `It ends on ${date}. ${act} to keep order alerts on your phone, your sales summary and no NodeBN branding.`,
+      body: `It ends on ${date}. ${act} to keep ${verified ? "your ✓ Verified tick, " : ""}order alerts on your phone, your sales summary and no NodeBN branding.`,
     };
   }
   if (kind === "1d") {
     return {
       title: `Your ${what} ends tomorrow`,
-      body: `It ends on ${date}. ${act} today to keep your ${planName} features.`,
+      body: `It ends on ${date}. ${act} today to keep ${verified ? "your ✓ Verified tick and " : "your "}${planName} features.`,
     };
   }
   return {
     title: `Your ${what} has ended`,
-    body: `Your store is on the Free plan now and still takes orders. ${act} any time to get your ${planName} features back.`,
+    body: `Your store is on the Free plan now and still takes orders.${verified ? " Your ✓ Verified tick is hidden on Free." : ""} ${act} any time to get your ${planName} features back.`,
   };
 }
 
 async function tellSeller(userId: string, kind: Kind, planName: string, endDate: string, trial = false) {
   const admin = getServerSupabase();
-  const { title, body } = message(kind, planName, endDate, trial);
+  const { data: store } = await admin.from("stores").select("is_verified").eq("owner_id", userId).maybeSingle();
+  const { title, body } = message(kind, planName, endDate, trial, store?.is_verified === true);
   const url = "/dashboard?tab=upgrade";
 
   // Dashboard bell, phone notification and email. Each is best effort.

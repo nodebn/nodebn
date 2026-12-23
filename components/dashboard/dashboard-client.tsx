@@ -1,10 +1,11 @@
 "use client";
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
-import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits } from "@/lib/plans";
+import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits, showsBranding } from "@/lib/plans";
 import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
 import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
+import { VerifiedCard } from "@/components/dashboard/verified-card";
 import { OrderDatesCard } from "@/components/dashboard/order-dates-card";
 import { BottomNav } from "@/components/dashboard/nav/bottom-nav";
 import { MoreSheet } from "@/components/dashboard/nav/more-sheet";
@@ -531,6 +532,13 @@ function DashboardClientComponent({
             <div className="space-y-6">
               {section("orders", (
                 <div className="space-y-4">
+                  <VerifiedCard
+                    storeId={store.id}
+                    storeName={store.name}
+                    storeSlug={store.slug}
+                    verified={store.is_verified === true}
+                    paid={!showsBranding(effectivePlan)}
+                  />
                   <UpgradeMoment
                     storeId={store.id}
                     plan={effectivePlan}

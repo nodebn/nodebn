@@ -13,6 +13,10 @@ export type DiscoverStore = {
   logoUrl: string | null;
   category: string | null;
   productCount: number;
+  /** Verified by NodeBN and on Pro/Business: tick shown, listed first. */
+  verified?: boolean;
+  /** The store's colour, for its tick. */
+  accent?: string | null;
   products: { name: string; slug: string; imageUrl: string; priceCents: number; from: boolean; currency: string }[];
 };
 
@@ -75,7 +79,16 @@ export function DiscoverList({ stores }: { stores: DiscoverStore[] }) {
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate font-semibold group-hover:underline">{s.name}</p>
+                  <p className="flex items-center gap-1 font-semibold">
+                    <span className="truncate group-hover:underline">{s.name}</span>
+                    {s.verified ? (
+                      <svg viewBox="0 0 24 24" className="size-[1.05em] shrink-0" role="img" aria-label="Verified store">
+                        <title>Verified by NodeBN</title>
+                        <path fill={s.accent ?? "#18181b"} d="M12 1.5l2.4 1.8 3-.2 1 2.8 2.6 1.6-.6 2.9 1.2 2.7-2.1 2.1-.2 3-2.9.7-1.6 2.5-2.8-1-2.8 1-1.6-2.5-2.9-.7-.2-3L1.4 13l1.2-2.7L2 7.5l2.6-1.6 1-2.8 3 .2z" />
+                        <path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : null}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {[categoryLabel(s.category), `${s.productCount} product${s.productCount === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
                   </p>
