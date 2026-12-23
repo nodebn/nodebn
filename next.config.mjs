@@ -1,7 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    domains: ['i.ibb.co', 'ckxmwscmwojfjimhwvij.supabase.co'],
+    // Our own resizer (app/api/img), not Vercel's optimiser: its free quota
+    // runs out and then every new photo fails with 402.
+    loader: 'custom',
+    loaderFile: './lib/image-loader.ts',
   },
   async headers() {
     // Admin pages and actions: never stored by browsers or caches, never shown
