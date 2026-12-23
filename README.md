@@ -445,6 +445,12 @@ from a tap. Free plans get one poster a week (`poster_usage`).
 
 ## Speed and caching
 
+- **Images** are resized by our own route, `app/api/img` (sharp → WebP), via
+  `lib/image-loader.ts`, not Vercel's image optimiser: on the free plan its
+  monthly quota runs out and every new photo then fails with 402. Only photos
+  from this project's Supabase storage (and i.ibb.co) and Next.js's standard
+  widths are accepted; results are cached for a year on Vercel's network.
+
 - **Region:** functions run in Tokyo (`"regions": ["hnd1"]` in `vercel.json`),
   next to the Supabase database. Check `x-vercel-id` in responses: it should
   contain `hnd1`.
