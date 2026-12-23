@@ -6,12 +6,14 @@ import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
 import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
 import { OrderDatesCard } from "@/components/dashboard/order-dates-card";
-import { useRouter, useSearchParams } from "next/navigation";
+import { BottomNav } from "@/components/dashboard/nav/bottom-nav";
+import { MoreSheet } from "@/components/dashboard/nav/more-sheet";
+import { DEFAULT_SECTION, SECTION_TITLES, toSection, type Section } from "@/components/dashboard/nav/sections";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 
 import { BRAND_NAME } from "@/lib/brand";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 
 import { CreateStoreForm } from "@/components/dashboard/create-store-form";
@@ -23,20 +25,10 @@ import PromoManager from "@/components/dashboard/promo-manager";
 import PaymentManager from "@/components/dashboard/payment-manager";
 import { OrderManager } from "@/components/dashboard/order-manager";
 import { UpgradeManager } from "@/components/dashboard/upgrade-manager";
-import { AuthStatus } from "@/components/auth-status";
-import { Bell } from "lucide-react";
+import { Bell, Plus } from "lucide-react";
 
 // Simple loading component for tab content
-const TabLoading = memo(() => (
-  <div className="flex items-center justify-center py-12">
-    <div className="flex items-center space-x-3">
-      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-      <span className="text-muted-foreground">Loading...</span>
-    </div>
-  </div>
-));
 
-TabLoading.displayName = "TabLoading";
 import type {
   DashboardProduct,
   DashboardStore,
@@ -77,41 +69,65 @@ function DashboardClientComponent({
   payments,
   subscription: serverSubscription,
 }: Props) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || "settings");
+  const [activeTab, setActiveTab] = useState<Section>(() => toSection(searchParams.get("tab")) ?? DEFAULT_SECTION);
+  // Sections load the first time they're opened, then stay ready (hidden),
+  // so switching back is instant and keeps filters, forms and scroll.
+  const [visited, setVisited] = useState<Set<Section>>(() => new Set([toSection(searchParams.get("tab")) ?? DEFAULT_SECTION]));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const scrollBySection = useRef<Partial<Record<Section, number>>>({});
+  const activeRef = useRef(activeTab);
+  activeRef.current = activeTab;
 
-  const [tabStates, setTabStates] = useState<Record<string, 'idle' | 'loading' | 'success' | 'error'>>({
-    settings: 'idle',
-    categories: 'idle',
-    products: 'idle',
-    orders: 'idle',
-    services: 'idle',
-    promos: 'idle',
-    payments: 'idle',
-    upgrade: 'idle',
-    sales: 'idle',
-  });
+  const show = useCallback((section: Section) => {
+    scrollBySection.current[activeRef.current] = window.scrollY;
+    setActiveTab(section);
+    setVisited((v) => (v.has(section) ? v : new Set(v).add(section)));
+    requestAnimationFrame(() => window.scrollTo({ top: scrollBySection.current[section] ?? 0 }));
+  }, []);
 
+  /** Switch section without asking the server: only the address bar changes. */
   const handleTabChange = useCallback((value: string) => {
-    if (activeTab === value) return; // Don't switch to same tab
+    const section = toSection(value);
+    if (!section) return;
+    setMoreOpen(false);
+    if (section === activeRef.current) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    show(section);
+    window.history.pushState(null, "", `/dashboard?tab=${section}`);
+  }, [show]);
 
-    // Set loading state for new tab
-    setTabStates(prev => ({ ...prev, [value]: 'loading' }));
+  // Phone/browser back and forward move between sections.
+  useEffect(() => {
+    const onPop = () => {
+      const section = toSection(new URLSearchParams(window.location.search).get("tab")) ?? DEFAULT_SECTION;
+      setMoreOpen(false);
+      if (section !== activeRef.current) show(section);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [show]);
 
-    // Switch tab
-    setActiveTab(value);
-    router.push(`?tab=${value}`);
+  // Links to /dashboard?tab=… inside the dashboard switch sections instantly
+  // instead of reloading the page.
+  const onLinkClick = useCallback((e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as HTMLElement).closest("a");
+    if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+    const url = new URL(a.href, window.location.href);
+    if (url.origin !== window.location.origin || url.pathname !== "/dashboard") return;
+    const section = toSection(url.searchParams.get("tab"));
+    if (!section) return;
+    e.preventDefault();
+    handleTabChange(section);
+  }, [handleTabChange]);
 
-    // Simulate loading completion (in real app, this would be based on actual data loading)
-    setTimeout(() => {
-      setTabStates(prev => ({ ...prev, [value]: 'success' }));
-      // Reset to idle after success animation
-      setTimeout(() => {
-        setTabStates(prev => ({ ...prev, [value]: 'idle' }));
-      }, 2000);
-    }, 600); // Simulate 600ms loading time
-  }, [activeTab, router]);
+  const openOrderDates = useCallback(() => {
+    handleTabChange("settings");
+    setTimeout(() => document.getElementById("order-dates")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+  }, [handleTabChange]);
 
   const [clientSubscription, setClientSubscription] = useState<typeof serverSubscription | null>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -279,15 +295,13 @@ function DashboardClientComponent({
     checkLimits();
 
     // Listen for upgrade navigation events
-    const handleUpgradeNavigation = () => {
-      router.push('?tab=upgrade');
-    };
+    const handleUpgradeNavigation = () => handleTabChange('upgrade');
     window.addEventListener('navigate-to-upgrade', handleUpgradeNavigation);
 
     return () => {
       window.removeEventListener('navigate-to-upgrade', handleUpgradeNavigation);
     };
-  }, [store?.id, router]);
+  }, [store?.id, handleTabChange]);
 
   const subscription = clientSubscription || serverSubscription;
 
@@ -306,9 +320,11 @@ function DashboardClientComponent({
   }, [counts, clientSubscription, limits]);
 
   const hasExceededLimits = Object.values(limitExceeded).some(exceeded => exceeded);
+  const newOrderAlerts = useMemo(() => notifications.filter((n) => !n.read && n.type === 'new_order').length, [notifications]);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-28" onClickCapture={onLinkClick}>
       {(() => {
         // Renewal notices: last 7 days of a paid plan, or a paid plan that has ended.
         const sub = clientSubscription;
@@ -379,16 +395,18 @@ function DashboardClientComponent({
         </div>
       )}
 
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {BRAND_NAME}{" "}
-          <span className="font-semibold text-muted-foreground">Dashboard</span>
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Signed in as {userEmail || "—"}
-        </p>
-        <div className="flex items-center gap-4">
-          <AuthStatus />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm text-muted-foreground">
+            {store?.name ?? BRAND_NAME}
+            {clientSubscription ? (
+              <span className="ml-2 rounded-full bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-zinc-900">
+                {getPlan(clientSubscription.plan).name}{clientSubscription.is_trial && clientSubscription.plan !== 'free' ? ' trial' : ''}
+              </span>
+            ) : null}
+          </p>
+          <h1 className="text-3xl font-extrabold tracking-tight">{SECTION_TITLES[activeTab]}</h1>
+        </div>
           <div className="relative">
             <Button
               variant="ghost"
@@ -441,9 +459,10 @@ function DashboardClientComponent({
                   }
                 }
               }}
-              className="relative"
+              className="relative h-10 w-10 rounded-full border bg-white p-0 shadow-sm dark:bg-zinc-900"
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} new` : "Notifications"}
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
                   {unreadCount > 9 ? '9+' : unreadCount}
@@ -451,7 +470,7 @@ function DashboardClientComponent({
               )}
             </Button>
             {notificationOpen && (
-              <div className="absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-lg z-50">
+              <div className="absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border bg-white shadow-xl dark:bg-zinc-900">
                 <div className="p-4 border-b">
                   <h3 className="font-semibold">Notifications</h3>
                 </div>
@@ -472,37 +491,6 @@ function DashboardClientComponent({
               </div>
             )}
           </div>
-        </div>
-        {clientSubscription && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-            <p className="text-sm text-muted-foreground">
-              Plan: <span className="font-medium text-foreground">
-                {getPlan(clientSubscription.plan).name}{clientSubscription.is_trial && clientSubscription.plan !== 'free' ? ' trial' : ''}
-              </span>
-              {clientSubscription.plan !== 'free' && clientSubscription.end_date ? (
-                <span className="text-muted-foreground"> · until {formatPlanDate(clientSubscription.end_date)}</span>
-              ) : null}
-              <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
-                clientSubscription.status === 'active'
-                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                  : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-              }`}>
-                {clientSubscription.status}
-              </span>
-            </p>
-            {(clientSubscription.plan !== 'business' || clientSubscription.is_trial) && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-3 text-xs border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-300 hover:scale-105 active:scale-95 transition-all duration-75 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950"
-                onClick={() => router.push('?tab=upgrade')}
-              >
-                <span>🚀</span>
-                Upgrade
-              </Button>
-            )}
-          </div>
-        )}
       </div>
 
       {!store ? (
@@ -518,235 +506,132 @@ function DashboardClientComponent({
         </div>
       ) : (
         <>
-        <UpgradeMoment
-          storeId={store.id}
-          plan={effectivePlan}
-          ordersCount={ordersCount}
-          newestOrderAt={newestOrderAt}
-          counts={counts}
-          countsLoaded={countsLoaded}
-          onSeePlans={() => {
-            handleTabChange('upgrade');
-            document.querySelector('[role="tablist"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
+        {(() => {
+          const section = (key: Section, node: React.ReactNode) =>
+            visited.has(key) ? (
+              <section key={key} hidden={activeTab !== key} aria-label={SECTION_TITLES[key]}>
+                {node}
+              </section>
+            ) : null;
+          return (
+            <div className="space-y-6">
+              {section("orders", (
+                <div className="space-y-4">
+                  <UpgradeMoment
+                    storeId={store.id}
+                    plan={effectivePlan}
+                    ordersCount={ordersCount}
+                    newestOrderAt={newestOrderAt}
+                    counts={counts}
+                    countsLoaded={countsLoaded}
+                    onSeePlans={() => handleTabChange('upgrade')}
+                  />
+                  <FirstOrderChecklist
+                    storeId={store.id}
+                    storeName={store.name}
+                    storeSlug={store.slug}
+                    hasLogo={Boolean(store.logo_url)}
+                    hasWhatsapp={Boolean(store.whatsapp_number?.trim())}
+                    productsCount={productsCount}
+                    activePayments={payments.filter((p) => p.is_active).length}
+                    ordersCount={ordersCount}
+                    onGo={(tab) => handleTabChange(tab)}
+                  />
+                  <OrderAlertsCard allowed={isPaid} />
+                  <OrderManager storeId={store.id} />
+                </div>
+              ))}
+              {section("products", (
+                <ProductManager
+                  storeId={store.id}
+                  storeSlug={store.slug}
+                  plan={subscription.plan}
+                  initialProducts={products}
+                  categories={categories}
+                  subscription={clientSubscription || undefined}
+                  productsCount={productsCount}
+                  onCategoriesChange={() => {}}
+                />
+              ))}
+              {section("sales", <SalesSummary storeId={store.id} allowed={salesAllowed} />)}
+              {section("settings", (
+                <div className="space-y-6">
+                  <StoreSettingsForm store={store} ownerId={userId} />
+                  <div id="order-dates" className="scroll-mt-4">
+                    <OrderDatesCard scheduledProducts={products.filter((p) => p.enable_fulfilment_scheduling).length} />
+                  </div>
+                </div>
+              ))}
+              {section("categories", (
+                <CategoryManager
+                  storeId={store.id}
+                  storeSlug={store.slug}
+                  plan={store.plan}
+                  initialCategories={categories}
+                  onCategoriesChange={() => {}}
+                  subscription={clientSubscription || undefined}
+                />
+              ))}
+              {section("services", (
+                <ServiceManager storeId={store.id} initialServices={services} subscription={clientSubscription || undefined} />
+              ))}
+              {section("promos", (
+                <PromoManager storeId={store.id} initialPromos={promos} subscription={clientSubscription || undefined} />
+              ))}
+              {section("payments", (
+                <PaymentManager storeId={store.id} initialPayments={payments} subscription={clientSubscription || undefined} />
+              ))}
+              {section("upgrade", (
+                <UpgradeManager
+                  subscription={clientSubscription || { plan: 'free', status: 'active' }}
+                  storeSlug={store.slug}
+                />
+              ))}
+            </div>
+          );
+        })()}
+
+        {activeTab === 'products' && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('nodebn:add-product'))}
+            className="fixed right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-orange-500 text-white shadow-[0_10px_24px_rgba(249,115,22,0.45)] transition active:scale-95"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)' }}
+            aria-label="Add product"
+          >
+            <Plus className="h-7 w-7" strokeWidth={2.4} aria-hidden />
+          </button>
+        )}
+
+        <BottomNav
+          active={activeTab}
+          onGo={handleTabChange}
+          onMore={() => setMoreOpen((o) => !o)}
+          moreOpen={moreOpen}
+          newOrders={newOrderAlerts}
         />
-        <FirstOrderChecklist
-          storeId={store.id}
-          storeName={store.name}
+        <MoreSheet
+          open={moreOpen}
+          onClose={closeMore}
+          active={activeTab}
+          onGo={handleTabChange}
+          onOrderDates={openOrderDates}
+          info={{
+            categories: counts.categories || categories.length,
+            services: counts.services || services.length,
+            promos: counts.promos || promos.length,
+            payments: payments.filter((p) => p.is_active).map((p) => (p.bank_name === 'Bank Islam Brunei Darussalam' ? 'BIBD' : p.bank_name === 'Cash Upon Delivery' ? 'Cash' : p.bank_name)).join(', '),
+          }}
+          plan={{
+            name: `${getPlan(subscription.plan).name}${clientSubscription?.is_trial && subscription.plan !== 'free' ? ' trial' : ''} plan`,
+            detail: subscription.plan === 'free'
+              ? 'Upgrade for order alerts, sales summary and more'
+              : clientSubscription?.end_date ? `Until ${formatPlanDate(clientSubscription.end_date)}` : 'Active',
+            cta: subscription.plan === 'free' || clientSubscription?.is_trial ? 'Upgrade' : 'Manage',
+          }}
           storeSlug={store.slug}
-          hasLogo={Boolean(store.logo_url)}
-          hasWhatsapp={Boolean(store.whatsapp_number?.trim())}
-          productsCount={productsCount}
-          activePayments={payments.filter((p) => p.is_active).length}
-          ordersCount={ordersCount}
-          onGo={(tab) => {
-            handleTabChange(tab);
-            document.querySelector('[role="tablist"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
+          email={userEmail}
         />
-        <OrderAlertsCard allowed={isPaid} />
-        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full" style={{ contain: 'layout' }}>
-          <TabsList className="grid h-auto w-full max-w-4xl grid-cols-2 gap-1 p-1 sm:flex sm:flex-wrap sm:overflow-x-auto sm:scrollbar-hide lg:grid-cols-none lg:flex-nowrap">
-            <TabsTrigger
-              value="settings"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.settings === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.settings === 'success' ? 'border-green-500' :
-                tabStates.settings === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Store settings
-              {tabStates.settings === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.settings === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.settings === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="categories"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.categories === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.categories === 'success' ? 'border-green-500' :
-                tabStates.categories === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Categories
-              {tabStates.categories === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.categories === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.categories === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="products"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.products === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.products === 'success' ? 'border-green-500' :
-                tabStates.products === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Products
-              {tabStates.products === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.products === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.products === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="orders"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.orders === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.orders === 'success' ? 'border-green-500' :
-                tabStates.orders === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Orders
-              {tabStates.orders === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.orders === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.orders === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="services"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.services === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.services === 'success' ? 'border-green-500' :
-                tabStates.services === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Services
-              {tabStates.services === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.services === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.services === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="promos"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.promos === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.promos === 'success' ? 'border-green-500' :
-                tabStates.promos === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Promos
-              {tabStates.promos === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.promos === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.promos === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="payments"
-              className={`text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.payments === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.payments === 'success' ? 'border-green-500' :
-                tabStates.payments === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Payments
-              {tabStates.payments === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.payments === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.payments === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="sales"
-              className="text-xs sm:text-sm transition-all duration-200 hover:bg-muted/50 active:scale-95 relative"
-            >
-              Sales{salesAllowed ? '' : ' 🔒'}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="upgrade"
-              className={`text-xs sm:text-sm col-span-2 sm:col-span-1 transition-all duration-200 hover:bg-muted/50 active:scale-95 relative ${
-                tabStates.upgrade === 'loading' ? 'border-blue-500 animate-pulse' :
-                tabStates.upgrade === 'success' ? 'border-green-500' :
-                tabStates.upgrade === 'error' ? 'border-red-500' : ''
-              }`}
-            >
-              Upgrade Plan
-              {tabStates.upgrade === 'loading' && <span className="ml-1 text-blue-500">⟳</span>}
-              {tabStates.upgrade === 'success' && <span className="ml-1 text-green-500">✓</span>}
-              {tabStates.upgrade === 'error' && <span className="ml-1 text-red-500">⚠</span>}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="settings" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.settings === 'loading' ? <TabLoading /> : (
-              <div className="space-y-6">
-                <StoreSettingsForm store={store} ownerId={userId} />
-                <OrderDatesCard scheduledProducts={products.filter((p) => p.enable_fulfilment_scheduling).length} />
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value="categories" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.categories === 'loading' ? <TabLoading /> : (
-              <CategoryManager
-                storeId={store.id}
-                storeSlug={store.slug}
-                plan={store.plan}
-                initialCategories={categories}
-                onCategoriesChange={() => {}}
-                subscription={clientSubscription || undefined}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="products" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.products === 'loading' ? <TabLoading /> : (
-              <ProductManager
-                storeId={store.id}
-                storeSlug={store.slug}
-                plan={subscription.plan}
-                initialProducts={products}
-                categories={categories}
-                subscription={clientSubscription || undefined}
-                productsCount={productsCount}
-                onCategoriesChange={() => {}}
-              />
-            )}
-           </TabsContent>
-           <TabsContent value="orders" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-             {tabStates.orders === 'loading' ? <TabLoading /> : (
-               <>
-                 {console.log('🔄 Rendering OrderManager for store:', store)}
-                 <OrderManager storeId={store.id} />
-               </>
-             )}
-           </TabsContent>
-           <TabsContent value="services" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.services === 'loading' ? <TabLoading /> : (
-              <ServiceManager
-                storeId={store.id}
-                initialServices={services}
-                subscription={clientSubscription || undefined}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="promos" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.promos === 'loading' ? <TabLoading /> : (
-              <PromoManager
-                storeId={store.id}
-                initialPromos={promos}
-                subscription={clientSubscription || undefined}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="payments" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.payments === 'loading' ? <TabLoading /> : (
-              <PaymentManager
-                storeId={store.id}
-                initialPayments={payments}
-                subscription={clientSubscription || undefined}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="sales" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {activeTab === 'sales' ? <SalesSummary storeId={store.id} allowed={salesAllowed} /> : null}
-          </TabsContent>
-          <TabsContent value="upgrade" className="mt-6 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-            {tabStates.upgrade === 'loading' ? <TabLoading /> : (
-              <UpgradeManager
-                subscription={clientSubscription || { plan: 'free', status: 'active' }}
-                storeSlug={store.slug}
-              />
-            )}
-          </TabsContent>
-        </Tabs>
         </>
       )}
 

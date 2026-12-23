@@ -50,6 +50,26 @@ interface OrderManagerProps {
   storeId: string;
 }
 
+// Order card status pill colours (phones)
+const PILL_STYLES: Record<string, string> = {
+  pending: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  completed: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  paid: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200',
+  in_progress: 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
+  fulfilled: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200',
+  cancelled: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
+};
+
+/** "Today, 2:14 PM" or "22 Dec, 2:14 PM" in Brunei time. */
+function orderTime(iso: string) {
+  const d = new Date(iso);
+  const tz = { timeZone: 'Asia/Brunei' } as const;
+  const day = d.toLocaleDateString('en-GB', { ...tz, day: 'numeric', month: 'short' });
+  const today = new Date().toLocaleDateString('en-GB', { ...tz, day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('en-US', { ...tz, hour: 'numeric', minute: '2-digit' });
+  return `${day === today ? 'Today' : day}, ${time}`;
+}
+
 // Status configuration for UI display
 const STATUS_CONFIG = {
   pending: { label: 'Pending', color: 'bg-yellow-500', bgColor: 'bg-yellow-50', textColor: 'text-yellow-700' },
@@ -428,28 +448,9 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">Order Tracking</h2>
-          <p className="text-sm text-muted-foreground">
-            Monitor and manage customer orders
-          </p>
-        </div>
-        <Button
-          onClick={exportToCSV}
-          variant="outline"
-          size="sm"
-          className="high-contrast-button flex items-center gap-2"
-        >
-          <Download className="h-4 w-4" />
-          Export CSV
-        </Button>
-      </div>
-
       {/* Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex gap-1 p-1 bg-muted rounded-lg">
+      <div className="flex flex-col gap-3">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="tablist" aria-label="Order filters">
           {[
             { key: 'all', label: 'All', count: orders.filter(o => !o.archived_at).length },
             { key: 'unpaid', label: 'Unpaid', count: orders.filter(o => !o.archived_at && (o.status === 'pending' || o.status === 'completed')).length },
@@ -460,43 +461,50 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
             <button
               key={key}
               onClick={() => setActiveFilter(key as FilterType)}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors high-contrast-button ${
+              role="tab"
+              aria-selected={activeFilter === key}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${
                 activeFilter === key
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
+                  ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900'
+                  : 'border-black/10 bg-card text-muted-foreground hover:text-foreground dark:border-white/10'
               }`}
             >
-              {label} ({count})
+              {label} <span className="opacity-70">{count}</span>
             </button>
           ))}
         </div>
 
-        <div className="flex-1 max-w-sm">
-          <div className="flex flex-col sm:flex-row gap-2">
+        <div className="w-full">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search orders or customers..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 w-full"
+                className="h-10 w-full rounded-full pl-9"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
             <Input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-24 flex-shrink-0"
-              placeholder="From date"
+              className="h-10 min-w-0 flex-1 rounded-full sm:w-36 sm:flex-none"
+              aria-label="From date"
             />
+            <span className="text-xs text-muted-foreground">to</span>
             <Input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-24 flex-shrink-0"
-              placeholder="To date"
+              className="h-10 min-w-0 flex-1 rounded-full sm:w-36 sm:flex-none"
+              aria-label="To date"
             />
+            <Button onClick={exportToCSV} variant="outline" size="sm" className="h-10 shrink-0 rounded-full" aria-label="Export orders to CSV">
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
             </div>
           </div>
         </div>
@@ -537,55 +545,118 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
       )}
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <Card>
-          <CardContent className="p-4">
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-4">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center gap-2">
               <DollarSign className="h-4 w-4 text-green-600" />
               <div>
-                <p className="text-sm text-muted-foreground">Revenue Today</p>
-                <p className="text-2xl font-bold">{formatMoney(summaryStats.totalRevenueToday, 'BND')}</p>
+                <p className="text-xs text-muted-foreground sm:text-sm">Today</p>
+                <p className="text-xl font-extrabold sm:text-2xl">{formatMoney(summaryStats.totalRevenueToday, 'BND')}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center gap-2">
               <Package2 className="h-4 w-4 text-blue-600" />
               <div>
-                <p className="text-sm text-muted-foreground">Pending Delivery</p>
-                <p className="text-2xl font-bold">{summaryStats.pendingDeliveries}</p>
+                <p className="text-xs text-muted-foreground sm:text-sm">To deliver</p>
+                <p className="text-xl font-extrabold sm:text-2xl">{summaryStats.pendingDeliveries}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-gray-600" />
               <div>
-                <p className="text-sm text-muted-foreground">Total Orders</p>
-                <p className="text-2xl font-bold">{summaryStats.totalOrders}</p>
+                <p className="text-xs text-muted-foreground sm:text-sm">Total orders</p>
+                <p className="text-xl font-extrabold sm:text-2xl">{summaryStats.totalOrders}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center gap-2">
               <CheckCircle className="h-4 w-4 text-green-600" />
               <div>
-                <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="text-2xl font-bold">{summaryStats.completedOrders}</p>
+                <p className="text-xs text-muted-foreground sm:text-sm">Completed</p>
+                <p className="text-xl font-extrabold sm:text-2xl">{summaryStats.completedOrders}</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Orders Table */}
-      <div className="border rounded-lg overflow-hidden bg-card terminal-table overflow-x-auto">
+      {/* Orders: cards on phones */}
+      <ul className="space-y-2.5 md:hidden" aria-label="Orders">
+        {filteredAndSortedOrders.length === 0 ? (
+          <li className="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">
+            {searchQuery
+              ? 'No orders match your search.'
+              : activeFilter === 'all'
+                ? 'No orders yet. They appear here as soon as customers order.'
+                : 'No orders here right now.'}
+          </li>
+        ) : (
+          paginatedOrders.map((order) => {
+            const display = getDisplayStatus(order.status);
+            const pill = PILL_STYLES[display] ?? PILL_STYLES.pending;
+            const items = order.order_items.reduce((n, i) => n + (i.quantity || 1), 0);
+            return (
+              <li
+                key={order.id}
+                className="flex gap-3 rounded-2xl border bg-card p-3.5 shadow-sm transition active:scale-[0.99]"
+                onClick={() => setSelectedOrder(order)}
+              >
+                <div className="-m-2 flex h-9 w-9 shrink-0 items-start justify-center p-2 pt-2.5" onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    className="h-5 w-5 rounded-md"
+                    checked={selectedOrders.includes(order.id)}
+                    onCheckedChange={() => toggleOrderSelection(order.id)}
+                    aria-label={`Select order ${order.id.slice(-8).toUpperCase()}`}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="truncate font-semibold">{order.customer_name}</span>
+                    <span className="shrink-0 font-extrabold">{formatMoney(order.total_cents, order.currency || 'BND')}</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    #{order.id.slice(-8).toUpperCase()} · {items} item{items === 1 ? '' : 's'} · {orderTime(order.created_at)}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <Select value={display} onValueChange={(value: Order['status']) => updateOrderStatus(order.id, value)}>
+                      <SelectTrigger className={`h-7 w-auto gap-1 rounded-full border-0 px-3 text-xs font-semibold ${pill}`} aria-label="Order status">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="paid">Paid</SelectItem>
+                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="fulfilled">Fulfilled</SelectItem>
+                        <SelectItem value="cancelled">Cancelled</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {updatesOn.has(order.id) && (
+                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                        🔔 Updates on
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      {/* Orders Table (tablets and computers) */}
+      <div className="hidden overflow-hidden overflow-x-auto rounded-2xl border bg-card terminal-table md:block">
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b">
@@ -657,7 +728,7 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
                       {order.order_items.length} item{order.order_items.length !== 1 ? 's' : ''}
                     </td>
                     <td className="p-4 font-mono font-medium">
-                      ${(order.total_cents / 100).toFixed(2)}
+                      {formatMoney(order.total_cents, order.currency || 'BND')}
                     </td>
                     <td className="p-4" onClick={(e) => e.stopPropagation()}>
                       <Select
@@ -731,8 +802,8 @@ function OrderManagerComponent({ storeId }: OrderManagerProps) {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4">
-          <div className="text-sm text-muted-foreground">
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <div className="text-xs text-muted-foreground sm:text-sm">
             Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredAndSortedOrders.length)} of {filteredAndSortedOrders.length} orders
           </div>
           <div className="flex gap-2">

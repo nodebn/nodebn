@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, memo } from "react";
+import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Pencil, Plus, Trash2, ImagePlus, Loader2, Sparkles } from "lucide-react";
+import { Pencil, Plus, Trash2, ImagePlus, Loader2, Sparkles, Search } from "lucide-react";
 import Image from 'next/image';
 
 import imageCompression from 'browser-image-compression';
@@ -214,6 +214,16 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     () => (editingId ? products.find((p) => p.id === editingId) : null),
     [editingId, products],
   );
+
+  // The dashboard's floating "+" button.
+  const [catFilter, setCatFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const openCreateRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const onAdd = () => openCreateRef.current();
+    window.addEventListener("nodebn:add-product", onAdd);
+    return () => window.removeEventListener("nodebn:add-product", onAdd);
+  }, []);
 
   function openCreate() {
     setEditingId(null);
@@ -679,6 +689,9 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     }
   }
 
+  // Full stores go to the plan page instead of an add form that can't save.
+  openCreateRef.current = canAddProduct ? openCreate : () => window.dispatchEvent(new CustomEvent("navigate-to-upgrade"));
+
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
@@ -743,17 +756,44 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
             No products yet. Add your first item to show it on your storefront.
           </p>
         ) : (
-          <ul className="divide-y rounded-lg border">
-            {products.map((p) => {
+          <>
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products" className="h-10 rounded-full pl-9" aria-label="Search products" />
+            </div>
+            {categories.length > 0 && (
+              <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1" role="tablist" aria-label="Product categories">
+                {[{ id: "all", name: `All ${products.length}` }, ...categories.map((c) => ({ id: c.id, name: c.name }))].map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={catFilter === c.id}
+                    onClick={() => setCatFilter(c.id)}
+                    className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
+                      catFilter === c.id ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900" : "border-black/10 text-muted-foreground dark:border-white/10"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <ul className="space-y-2.5">
+            {products
+              .filter((p) => (catFilter === "all" || p.category_id === catFilter) && (!search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase())))
+              .map((p) => {
               const thumb = [...p.product_images].sort(
                 (a, b) => a.sort_order - b.sort_order,
               )[0];
               return (
                 <li
                   key={p.id}
-                  className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap"
+                  className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-3 shadow-sm sm:flex-nowrap"
                 >
-                   <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                   <div className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-muted">
                      {thumb ? (
                        <Image
                          src={thumb.url}
@@ -764,14 +804,16 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                      ) : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-tight">{p.name}</p>
+                    <p className="font-semibold leading-tight">{p.name}</p>
                     <p className="text-sm text-muted-foreground tabular-nums">
                       {p.product_variants.length > 0
                         ? (() => {
                             const activeVariants = p.product_variants.filter(v => v.is_active);
                             if (activeVariants.length > 0) {
-                              const minPrice = Math.min(...activeVariants.map(v => v.price_cents));
-                              return formatMoney(minPrice, p.currency);
+                              const prices = activeVariants.map(v => v.price_cents);
+                              const minPrice = Math.min(...prices);
+                              const from = Math.max(...prices) !== minPrice ? "From " : "";
+                              return `${from}${formatMoney(minPrice, p.currency)} · ${activeVariants.length} option${activeVariants.length === 1 ? "" : "s"}`;
                             }
                             return formatMoney(p.price_cents, p.currency);
                           })()
@@ -787,7 +829,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                     <Button type="button" variant="outline" size="sm" className="gap-1" asChild>
                       <a href={`/dashboard/poster?product=${encodeURIComponent(p.slug)}`}>
                         <Sparkles className="size-3.5" aria-hidden />
-                        Poster
+                        <span className="sr-only sm:not-sr-only">Poster</span>
                       </a>
                     </Button>
                     <Button
@@ -798,7 +840,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                       onClick={() => openEdit(p)}
                     >
                       <Pencil className="size-3.5" aria-hidden />
-                      Edit
+                      <span className="sr-only sm:not-sr-only">Edit</span>
                     </Button>
                     <Button
                       type="button"
@@ -808,13 +850,14 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
                       onClick={() => void handleDeleteProduct(p.id)}
                     >
                       <Trash2 className="size-3.5" aria-hidden />
-                      Delete
+                      <span className="sr-only sm:not-sr-only">Delete</span>
                     </Button>
                   </div>
                 </li>
               );
             })}
           </ul>
+          </>
         )}
       </CardContent>
 
