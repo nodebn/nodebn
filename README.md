@@ -20,7 +20,12 @@ Live site: <https://nodebn.vercel.app>
 - The cart empties once an order is placed, so returning from WhatsApp can't order twice
 - **Order dates:** for scheduled products, customers pick from the seller's open dates and times ("Sat 2 Jan · 2:00 PM")
 - **Rich link previews:** store and product links shared on WhatsApp, Instagram or Facebook show a picture card (logo, photos, price)
-- **Discover** (`/discover`): every NodeBN store that can take orders, with search and category filters
+- **Discover** (`/discover`): every NodeBN store that can take orders, with search and category filters; verified stores first
+- **Store page:** cover photo with the logo on top, status pills (taking orders, delivery options, banks), pinned category chips, quick **+** on products, a cart bar, and the store's own colour on buttons
+- **Option sheet:** tapping a product opens its options over the store, with no page load; Back closes it
+- **Trust:** a ✓ **Verified** tick for stores NodeBN has checked (Pro and Business), and "✓ 50+ customers · On NodeBN since Apr 2026" from 20 customers
+- **Checkout on one screen** with remembered name and number, and an **Order placed** screen with Copy buttons for the account and reference
+- Stock is never oversold: the +, the option sheet, checkout and the server follow the same rules
 
 **For sellers** (`/dashboard`)
 - **App-style dashboard:** a floating bar (Orders · Products · Sales · Store) and a **More** sheet for Categories, Delivery options, Promo codes, Payments, Order dates, Story posters and the plan. Sections switch instantly with no page reload (see "Seller dashboard")
@@ -35,11 +40,14 @@ Live site: <https://nodebn.vercel.app>
 - Orders show **🔔 Updates on** when the customer turned on order notifications
 - **Order dates:** sellers choose the dates and times customers can pick, with a cut-off (see "Order dates")
 - **Story posters** (`/dashboard/poster`): WhatsApp Status / Instagram Story posters of any product, in four styles (see "Story posters")
+- **Store colour and cover photo** (Store settings): 8 colours, a custom one, or Auto from the logo; a dashboard card asks sellers who haven't chosen yet
+- **Verified tick** alerts: a phone alert and dashboard card when NodeBN verifies the store (with Share the news), a "tick hidden" card on Free, and plan reminders that mention keeping it
 - **Upgrade suggestions at the right moment** for Free sellers: an order that waited hours, the 10th order, or 80% of a limit (once each, then quiet for 2 weeks)
 
 **For the NodeBN admin** (`/admin`, installable as the **NodeBN Admin** app)
 - Every seller with plan, trial, end date, products and recent orders; activate or change plans
 - Set each store's **Discover category** and show or hide it on Discover
+- **Verify store**: the ✓ tick for stores you have checked (shown on Pro and Business)
 - **New store alerts** on the admin's phone
 
 **Payment methods:** bank transfer (BIBD, BIBD VCard, Baiduri, TAIB, Standard
@@ -74,7 +82,8 @@ app/
     orders/[id]/notify/        Sends the shopper a notification about an order's status
     cron/plans/                Daily plan check: reminders and expiry (Vercel Cron)
     admin/plans/               Admin: activate or remove a seller's plan
-    admin/store/               Admin: a store's Discover category and visibility
+    admin/store/               Admin: a store's Discover category, visibility and Verified tick
+    img/                       Our own image resizer (WebP, cached for a year), used by next/image
     admin/push/                Admin: new store alerts on/off for this device
     og/                        Link-preview images (1200×630 JPEG) for stores and products
     poster/                    Story posters (1080×1920) of the seller's own products
@@ -88,8 +97,10 @@ app/
     webhooks/subscription-update/   Emails sellers when their plan changes
   legal/                       Terms of service, refund policy, privacy policy
 components/
-  storefront/                  Store UI: checkout, order confirmation, order-updates prompt, quiet refresh
-  dashboard/                   Seller UI: orders, products, payments, order dates, setup guide, checklist
+  storefront/                  Store UI: header, product grid, option sheet (product-sheet, product-options),
+                               cart bar, checkout, order placed, toasts, delivery icons, quiet refresh
+  dashboard/                   Seller UI: orders, products, payments, order dates, setup guide, checklist,
+                               colour card, verified card
   dashboard/nav/               Floating bar, More sheet and section list
   admin/                       Admin seller list and admin bar (install, alerts, sign out)
   discover/                    Discover list with search and category chips
@@ -109,6 +120,13 @@ lib/
   admin.ts, admin-emails.ts    Who is an admin (ADMIN_EMAILS)
   admin-alerts.ts              New store alerts to admins
   store-plan.ts                A store's current plan for storefront pages (cached per request)
+  stock.ts                     Stock rules shared by the +, option sheet and checkout
+  store-highlights.ts          Store header pills: delivery options and banks
+  accent.ts                    Store colour: presets, readable shades, logo colour
+  store-accent.ts              A store's colour (seller's choice, else from the logo; cached)
+  store-cover.ts               A store's cover (own photo, else first product photo)
+  store-trust.ts               Customers count and "On NodeBN since"
+  image-loader.ts              Sends next/image to our own /api/img
   refresh-store.ts             Refreshes a store's cached pages after edits, orders and order changes
   order-notify.ts              Wording and sending of shopper order-status notifications
   last-order.ts                Remembers a shopper's latest order on their device
@@ -244,8 +262,17 @@ These were put in place after a security review. Keep them when changing the cod
 - **Logins only redirect within the site:** `safeNext()` is used by the login
   form and `/auth/callback`; `https://x.com`, `//x.com` and `@x.com` go to the
   dashboard instead.
-- **Images are only fetched from this project's storage** for preview cards and
-  posters (`/api/og`, `/api/poster`), with a timeout and a size cap.
+- **Images are only fetched from this project's storage** for preview cards,
+  posters and resizing (`/api/og`, `/api/poster`, `/api/img`), with a timeout
+  and a size cap; `/api/img` also only makes Next.js's standard widths.
+- **Store colour and cover reach the page's styling,** so the database only
+  accepts a 6-digit hex `theme_color` and an https `cover_url`, and the code
+  checks them again.
+- **Only the admin can verify a store:** a database guard ignores changes to
+  `stores.is_verified` from the public and logged-in roles (sellers save their
+  own store row), so only `/api/admin/store` (service role) can set it.
+- **Checkout takes stock in one database step** (`take_order_stock`): nothing
+  is oversold or partly taken, and a short order is removed (409).
 
 ## Push notifications
 
@@ -360,7 +387,9 @@ in `components/dashboard/nav/`. Rules that keep it instant; keep them:
 - **Discover** (`/discover`, rebuilt every 5 minutes and right after an admin
   change) lists active stores with `show_in_discover`, a WhatsApp number, an
   active delivery option and at least one product. Sellers choose their category and can hide their store in
-  Store settings; the admin can do both in `/admin`.
+  Store settings; the admin can do both in `/admin`. Order: verified stores
+  (tick shown) with an order in the last 30 days first, then everyone by
+  activity (photos, orders in the last 30 days, newest products).
 - **Link previews:** store, category, product, home and Discover pages have
   Open Graph and Twitter tags. Images come from `/api/og` as small JPEGs
   (~20–50 KB). The image address includes the last edit time (`v=`), so a new
@@ -514,3 +543,10 @@ if the new code depends on it, and check `security_check.sql` afterwards.
   still refuses closed dates).
 - Previews share the production database; a separate Supabase project for
   previews would keep test data out of real dashboards.
+- The shopper's **order updates switch** only turns on; turning it off would
+  need a "stop updates" step on the server.
+- Every new order is saved with status `completed`, which the dashboard shows
+  as **Pending**; renaming it to `pending` would make the data clearer (the
+  customers line counts non-cancelled orders, so it isn't affected).
+- Possible next steps for the Verified tick: sellers asking for verification
+  from the dashboard, and a "✓ Verified" filter on Discover.
