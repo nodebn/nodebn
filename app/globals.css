@@ -6,7 +6,10 @@
 @layer base {
   /* Improve touch targets on mobile */
   @media (pointer: coarse) {
-    button, a, input, select, textarea {
+    /* Tick boxes and radio buttons keep their normal size; their rows or
+       labels give the bigger tap area. */
+    button:not([role="checkbox"]):not([role="radio"]), a,
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea {
       min-height: 44px;
       min-width: 44px;
     }
