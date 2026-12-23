@@ -257,7 +257,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     setPrice(p.price_cents ? (p.price_cents / 100).toFixed(2) : "");
     setStockQuantity(p.stock_quantity?.toString() || "");
     setCategoryId(p.category_id ?? "none");
-    setSortOrder(p.sort_order !== null ? p.sort_order.toString() : "0");
+    setSortOrder(p.sort_order != null ? String(p.sort_order) : "0");
     setIsActive(p.is_active);
     setBadgeText(p.badge_text ?? "");
     setBadgeStyle(p.badge_style ?? "neutral");
