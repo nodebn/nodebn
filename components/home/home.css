@@ -27,15 +27,15 @@
 .nbh .trust{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0;padding:0;list-style:none;font-size:12.5px;color:rgba(255,255,255,.66)}
 .nbh .trust li{display:inline-flex;gap:6px;align-items:center}.nbh .trust li:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--g)}
 .nbh .stage{position:relative;height:430px;margin-top:22px}
-.nbh .phone{position:absolute;left:50%;top:0;width:250px;transform:translateX(-50%);padding:10px;border-radius:44px;background:#0f1014;box-shadow:0 60px 120px rgba(0,0,0,.65),0 0 0 1.5px rgba(255,255,255,.13) inset}
-.nbh .phone img{display:block;width:100%;height:auto;aspect-ratio:640/1385;object-fit:cover;object-position:top;border-radius:35px}
+.nbh .phone{position:absolute;left:50%;top:0;bottom:0;overflow:hidden;width:250px;transform:translateX(-50%);border-bottom-left-radius:0;border-bottom-right-radius:0;padding-bottom:0;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent);padding:10px;border-radius:44px;background:#0f1014;box-shadow:0 60px 120px rgba(0,0,0,.65),0 0 0 1.5px rgba(255,255,255,.13) inset}
+.nbh .phone img{display:block;width:100%;height:auto;aspect-ratio:640/1385;object-fit:cover;object-position:top;border-radius:35px 35px 0 0}
 .nbh .note{position:absolute;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.96);color:#0b0c10;border-radius:18px;padding:10px 14px 10px 10px;box-shadow:0 22px 50px rgba(0,0,0,.45);font-size:12px;white-space:nowrap;animation:nbh-float 5s ease-in-out infinite}
 .nbh .note b{display:block;font-size:13.5px}.nbh .note small{color:#6b7280;font-size:12px}
 .nbh .nic{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none}
 .nbh .n1{left:0;top:6px}.nbh .n2{right:0;top:230px;animation-delay:-2.5s}
 @keyframes nbh-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @media (prefers-reduced-motion:reduce){.nbh .note{animation:none}}
-.nbh .banks{position:relative;padding:22px 0 26px;border-top:1px solid rgba(255,255,255,.07)}
+.nbh .banks{position:relative;z-index:1;padding:22px 0 26px;border-top:1px solid rgba(255,255,255,.07)}
 .nbh .banks p{text-align:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.5);font-weight:700;margin:0}
 .nbh .bl{display:flex;justify-content:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .nbh .bk{display:flex;align-items:center;gap:7px;background:#fff;border-radius:12px;padding:7px 10px;color:#111;font-size:12px;font-weight:800}
