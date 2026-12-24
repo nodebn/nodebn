@@ -2,206 +2,176 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { safeNext } from "@/lib/safe-next";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
-import { BRAND_NAME } from "@/lib/brand";
+import { safeNext } from "@/lib/safe-next";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+
+const NOTICES = [
+  "Your store is ready. Please sign in.",
+  "Account created successfully! Please sign in.",
+  "Password reset successful! Please sign in with your new password.",
+];
+
+/** Plain-language version of the sign-in errors sellers actually see. */
+function friendlyError(message: string) {
+  if (/invalid login credentials/i.test(message)) return "Wrong email or password. Please try again.";
+  if (/email not confirmed/i.test(message)) return "Please verify your email first. Check your inbox for the link we sent.";
+  if (/rate limit|too many/i.test(message)) return "Too many tries. Please wait a minute and try again.";
+  if (/fetch|network/i.test(message)) return "Could not connect. Please check your internet and try again.";
+  return message;
+}
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Only NodeBN pages: "/admin" yes, "https://other.site" or "//other.site" no.
   const next = safeNext(searchParams.get("next"));
+  // Only NodeBN's own messages, so a link can't put made-up text on this page.
+  const notice = NOTICES.find((m) => m === searchParams.get("message")) ?? null;
   const authError = searchParams.get("error");
 
-  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(
-    authError ? "Authentication failed. Try again." : null,
-  );
+  const [error, setError] = useState<string | null>(authError ? "Sign-in link didn't work. Please sign in again." : null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    console.log("🔘 Sign in button clicked, setting loading state");
-    setMessage(null);
+    setError(null);
+    if (!email.includes("@")) return setError("Please enter your email address.");
+    if (!password) return setError("Please enter your password.");
     setLoading(true);
-    console.log("✅ Loading state set to:", loading);
-
-    const supabase = createBrowserSupabaseClient();
-
     try {
-      if (mode === "sign-in") {
-    console.log("🔐 Attempting sign in for:", email);
-    console.log("⏳ Making authentication request...");
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    console.log("📡 Authentication response received");
-
-    if (error) {
-      console.error("❌ Sign in error:", error);
-      setMessage(error.message);
-      setLoading(false);
-      return;
-    }
-
-    console.log("✅ Authentication successful, preparing redirect");
-
-        console.log("✅ Sign in successful, redirecting to:", next);
-        console.log("User data:", data.user);
-
-        // Try redirect first, then refresh
-        try {
-          await router.push(next);
-          console.log("✅ Router.push completed");
-        } catch (redirectError) {
-          console.error("❌ Router.push failed:", redirectError);
-          // Fallback to window.location
-          window.location.href = next;
-          return;
-        }
-
-        // Small delay before refresh
-        setTimeout(() => {
-          console.log("🔄 Refreshing page");
-          router.refresh();
-        }, 100);
-
+      const { error: signInError } = await createBrowserSupabaseClient().auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) {
+        setError(friendlyError(signInError.message));
+        setLoading(false);
         return;
       }
-
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-        },
-      });
-        if (error) {
-          console.error("❌ Sign up error:", error);
-          setMessage(error.message);
-          setLoading(false);
-          return;
-        }
-      setMessage(
-        "Check your email to confirm your account, or sign in if confirmations are disabled.",
-      );
-    } finally {
+      router.replace(next);
+      router.refresh();
+    } catch {
+      setError("Could not connect. Please check your internet and try again.");
       setLoading(false);
     }
   }
 
+  const field =
+    "h-12 w-full rounded-xl border border-white/15 bg-white/[0.06] px-4 text-base text-white outline-none transition placeholder:text-white/35 focus:border-[#25D366] focus:bg-white/[0.08]";
+  const toAdmin = next.startsWith("/admin");
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-md border-border/80 shadow-md">
-        <CardHeader>
-          <CardTitle>
-            {BRAND_NAME}
-            <span className="block text-base font-normal text-muted-foreground">
-              Seller account
-            </span>
-          </CardTitle>
-          <CardDescription>
-            {mode === "sign-in"
-              ? `Sign in to manage your store and products on ${BRAND_NAME}.`
-              : `Create an account to open your ${BRAND_NAME} seller dashboard.`}
-          </CardDescription>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
-            {message ? (
-              <p
-                className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
-                role="status"
-              >
-                {message}
-              </p>
-            ) : null}
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+    <div className="relative min-h-screen overflow-hidden bg-[#07080d] text-white">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_380px_at_80%_0%,rgba(37,211,102,.22),transparent_62%),radial-gradient(420px_300px_at_0%_100%,rgba(56,189,248,.10),transparent_60%)]" />
+      <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col px-5 pb-10 pt-6">
+        <Link href="/?home=1" className="inline-flex w-fit" aria-label="NodeBN home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/home/logo-white.png" alt="NodeBN" width={432} height={115} className="h-6 w-auto" />
+        </Link>
+
+        <div className="mt-12">
+          <h1 className="text-[34px] font-black leading-[1.05] tracking-tight">
+            Welcome back
+            <span className="text-[#25D366]">.</span>
+          </h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-white/70">
+            {toAdmin ? "Sign in to the NodeBN admin." : "Sign in to see your orders and manage your store."}
+          </p>
+        </div>
+
+        {notice ? (
+          <div role="status" className="mt-6 rounded-xl border border-[#25D366]/30 bg-[#25D366]/10 px-4 py-3 text-sm text-[#bbf7d0]">
+            {notice}
+          </div>
+        ) : null}
+
+        <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
+          <div>
+            <label htmlFor="email" className="mb-1.5 block text-sm font-semibold text-white/85">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              inputMode="email"
+              className={field}
+              placeholder="you@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              autoCapitalize="none"
+              required
+            />
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="password" className="text-sm font-semibold text-white/85">Password</label>
+              <Link href="/forgot-password" className="text-sm font-semibold text-[#86efac] hover:underline">
+                Forgot password?
+              </Link>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
+            <div className="relative">
+              <input
                 id="password"
                 name="password"
-                type="password"
-                autoComplete={
-                  mode === "sign-in" ? "current-password" : "new-password"
-                }
-                required
-                minLength={6}
+                type={showPassword ? "text" : "password"}
+                className={`${field} pr-12`}
+                placeholder="Your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
               />
-            </div>
-          </CardContent>
-          <CardFooter className="flex flex-col gap-3">
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {mode === "sign-in" ? "Signing in…" : "Creating account…"}
-                </>
-              ) : mode === "sign-in" ? (
-                "Sign in"
-              ) : (
-                "Create account"
-              )}
-            </Button>
-            {mode === "sign-in" ? (
-              <Button variant="ghost" asChild className="w-full text-muted-foreground">
-                <Link href="/seller-register">Need an account? Sign up</Link>
-              </Button>
-            ) : (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                className="w-full text-muted-foreground"
-                onClick={() => {
-                  setMode("sign-in");
-                  setMessage(null);
-                }}
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-white/60"
               >
-                Already have an account? Sign in
-              </Button>
+                {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              {error}
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] text-base font-extrabold text-[#04140a] shadow-[0_12px_32px_rgba(37,211,102,.32)] transition active:scale-[0.98] disabled:opacity-70"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="size-5 animate-spin" /> Signing in…
+              </>
+            ) : (
+              "Sign in"
             )}
-            <Button variant="link" asChild className="text-sm">
-              <Link href="/forgot-password">Forgot password?</Link>
-            </Button>
-            <Button variant="link" asChild className="text-sm">
-              <Link href="/">Back to home</Link>
-            </Button>
-          </CardFooter>
+          </button>
         </form>
-      </Card>
+
+        <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center">
+          <p className="text-sm text-white/70">New to NodeBN?</p>
+          <Link href="/seller-register" className="mt-1 inline-block text-[15px] font-extrabold text-[#25D366] hover:underline">
+            Create your store free →
+          </Link>
+        </div>
+
+        <p className="mt-auto pt-10 text-center text-xs text-white/40">
+          <Link href="/legal/terms-of-service" className="hover:underline">Terms</Link> ·{" "}
+          <Link href="/legal/privacy-policy" className="hover:underline">Privacy</Link> ·{" "}
+          <Link href="/?home=1" className="hover:underline">Home</Link>
+        </p>
+      </div>
     </div>
   );
 }
