@@ -25,7 +25,7 @@ export default async function DiscoverPage() {
       <header className="border-b">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <Link href="/" className="font-bold tracking-tight">NODE.BN</Link>
-          <Link href="/login" className="text-sm text-muted-foreground hover:underline">Sell on NodeBN</Link>
+          <Link href="/seller-register" className="text-sm text-muted-foreground hover:underline">Sell on NodeBN</Link>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
