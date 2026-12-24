@@ -283,7 +283,7 @@ export function HomePage({ stores = [] }: { stores?: HomeStore[] }) {
             </p>
             <div className="btns">
               <Link href="/seller-register" className="cta">{t.cta}</Link>
-              <Link href="/cherrytopup" className="link2">{t.seeStore}</Link>
+              <Link href="/es-pisang-ijo" className="link2">{t.seeStore}</Link>
             </div>
             <ul className="trust">
               {t.trust.map((x) => <li key={x}>{x}</li>)}
