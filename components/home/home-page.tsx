@@ -1,11 +1,37 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
 import "./home.css";
 
 type Lang = "en" | "bm";
+
+/** A real store shown on the homepage (from the Discover list). */
+export type HomeStore = {
+  name: string;
+  slug: string;
+  logoUrl: string;
+  category: string | null;
+  productCount: number;
+  verified: boolean;
+  accent: string | null;
+  photos: string[];
+};
+
+const CATEGORY: Record<string, [string, string]> = {
+  food: ["Food & kuih", "Makanan & kuih"],
+  drinks: ["Drinks & desserts", "Minuman & pencuci mulut"],
+  fashion: ["Fashion", "Fesyen"],
+  beauty: ["Beauty", "Kecantikan"],
+  topup: ["Top-up & digital", "Top-up & digital"],
+  thrift: ["Thrift & preloved", "Barang terpakai"],
+  home: ["Home & living", "Rumah & gaya hidup"],
+  gifts: ["Gifts & flowers", "Hadiah & bunga"],
+  services: ["Services", "Perkhidmatan"],
+  other: ["Other", "Lain-lain"],
+};
 
 const T = {
   en: {
@@ -37,9 +63,12 @@ const T = {
       ["Share your link", "Post nodebn.vercel.app/yourshop on Instagram, TikTok and WhatsApp Status."],
       ["Get orders on WhatsApp", "Every order arrives neat, with items and total. Customers pay your bank."],
     ],
-    live: "Live on NodeBN",
-    storeSub: "Game top-ups · 50+ customers",
-    visit: "Visit →",
+    storesE: "Real stores",
+    storesH: "Brunei sellers already on NodeBN",
+    storesS: "Tap a store to see what your shop could look like.",
+    products: (n: number) => `${n} product${n === 1 ? "" : "s"}`,
+    store: "Store",
+    moreStores: "Discover more stores →",
     featE: "Features",
     featH: "Everything a small seller needs",
     feats: [
@@ -105,9 +134,12 @@ const T = {
       ["Kongsi link kamu", "Letak nodebn.vercel.app/kedaikamu di Instagram, TikTok dan Status WhatsApp."],
       ["Terima order di WhatsApp", "Setiap order sampai dengan kemas: barang dan jumlah. Pelanggan bayar terus ke bank kamu."],
     ],
-    live: "Aktif di NodeBN",
-    storeSub: "Top-up game · 50+ pelanggan",
-    visit: "Lawat →",
+    storesE: "Kedai sebenar",
+    storesH: "Peniaga Brunei yang sudah guna NodeBN",
+    storesS: "Tekan kedai untuk tengok rupa kedai kamu nanti.",
+    products: (n: number) => `${n} produk`,
+    store: "Kedai",
+    moreStores: "Tengok lebih banyak kedai →",
     featE: "Ciri-ciri",
     featH: "Semua yang peniaga kecil perlukan",
     feats: [
@@ -170,7 +202,7 @@ function Check() {
   );
 }
 
-export function HomePage() {
+export function HomePage({ stores = [] }: { stores?: HomeStore[] }) {
   const [lang, setLang] = useState<Lang>("en");
   const [playing, setPlaying] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -220,7 +252,8 @@ export function HomePage() {
       <nav>
         <div className="wrap">
           <Link href="/?home=1" className="logo" aria-label="NodeBN home">
-            NODE<span>.</span>BN
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/home/logo-white.png" alt="NodeBN" width={432} height={115} />
           </Link>
           <div className="nb">
             <div className="lang" role="group" aria-label="Language">
@@ -330,18 +363,45 @@ export function HomePage() {
                 ))}
               </ol>
             </div>
-            <Link href="/cherrytopup" className="storecard">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/home/store.webp" alt="" loading="lazy" />
-              <div className="sc-t">
-                <div className="sc-live">{t.live}</div>
-                <b>CherryTopup <span style={{ color: "#be123c" }}>✓</span></b>
-                <div className="sc-sub">{t.storeSub}</div>
-              </div>
-              <span className="sc-go">{t.visit}</span>
-            </Link>
           </div>
         </section>
+
+        {stores.length ? (
+          <section className="light stores-sec">
+            <div className="wrap">
+              <div className="eyebrow">{t.storesE}</div>
+              <h2 className="h2">{t.storesH}</h2>
+              <p className="sub2">{t.storesS}</p>
+              <div className="stores">
+                {stores.map((st) => (
+                  <Link href={`/${st.slug}`} className="scard" key={st.slug}>
+                    <div className={`collage n${Math.min(st.photos.length, 3)}`}>
+                      {st.photos.map((src, i) => (
+                        <Image key={src + i} src={src} alt="" width={i === 0 ? 320 : 160} height={i === 0 ? 320 : 160} sizes={i === 0 ? "(min-width: 900px) 240px, 180px" : "100px"} />
+                      ))}
+                    </div>
+                    <div className="sbody">
+                      <Image className="slogo" src={st.logoUrl} alt="" width={96} height={96} sizes="48px" />
+                      <b className="sname">
+                        <span>{st.name}</span>
+                        {st.verified ? (
+                          <svg viewBox="0 0 24 24" width="18" height="18" aria-label="Verified" role="img" style={{ flex: "none" }}>
+                            <path fill={st.accent ?? "#16a34a"} d="M12 1.5l2.4 1.8 3-.2 1 2.8 2.6 1.6-.6 2.9 1.2 2.7-2.1 2.1-.2 3-2.9.7-1.6 2.5-2.8-1-2.8 1-1.6-2.5-2.9-.7-.2-3L1.4 13l1.2-2.7L2 7.5l2.6-1.6 1-2.8 3 .2z" />
+                            <path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        ) : null}
+                      </b>
+                      <span className="smeta">
+                        {(st.category && CATEGORY[st.category]?.[lang === "bm" ? 1 : 0]) || t.store} · {t.products(st.productCount)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+              <Link href="/discover" className="more">{t.moreStores}</Link>
+            </div>
+          </section>
+        ) : null}
 
         <section className="light feat-sec">
           <div className="wrap">
