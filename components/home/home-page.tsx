@@ -252,7 +252,8 @@ export function HomePage({ stores = [] }: { stores?: HomeStore[] }) {
       <nav>
         <div className="wrap">
           <Link href="/?home=1" className="logo" aria-label="NodeBN home">
-            NODE<span>.</span>BN
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/home/logo-white.png" alt="NodeBN" width={432} height={115} />
           </Link>
           <div className="nb">
             <div className="lang" role="group" aria-label="Language">

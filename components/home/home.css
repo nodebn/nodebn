@@ -6,7 +6,7 @@
 .nbh .dark{background:#07080d;color:#fff}.nbh .light{background:#f6f7f9}
 .nbh nav{position:sticky;top:0;z-index:20;background:rgba(7,8,13,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.07);color:#fff}
 .nbh nav .wrap{display:flex;align-items:center;justify-content:space-between;height:58px}
-.nbh .logo{font-weight:900;font-size:21px;letter-spacing:-.6px}.nbh .logo span{color:var(--g)}
+.nbh .logo{display:flex;align-items:center}.nbh .logo img{display:block;height:24px;width:auto}
 .nbh .nb{display:flex;gap:12px;align-items:center}
 .nbh .lang{display:flex;border:1px solid rgba(255,255,255,.18);border-radius:10px;overflow:hidden}
 .nbh .lang button{font:inherit;font-size:12px;font-weight:800;padding:7px 9px;color:rgba(255,255,255,.6);background:none;border:0;cursor:pointer;min-height:0}
@@ -109,6 +109,7 @@
 .nbh .more{display:inline-block;margin-top:6px;font-weight:800;font-size:15px;color:#16a34a}
 @media (max-width:359px){.nbh h1{font-size:34px}.nbh .ba{grid-template-columns:1fr}.nbh .stage{height:380px}.nbh .phone{width:220px}}
 @media (min-width:900px){
+ .nbh .logo img{height:28px}
  .nbh h1{font-size:66px;letter-spacing:-3px}.nbh .lead{font-size:19px;max-width:520px}
  .nbh .top{display:grid;grid-template-columns:1.05fr 1fr;gap:20px;align-items:center;padding-top:30px;padding-bottom:10px}
  .nbh .stage{height:600px;margin:0}.nbh .phone{width:300px}

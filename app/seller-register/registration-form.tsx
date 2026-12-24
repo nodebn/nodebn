@@ -66,8 +66,9 @@ export function SellerRegistrationForm() {
     <div className="relative min-h-screen overflow-hidden bg-[#07080d] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_380px_at_80%_0%,rgba(37,211,102,.22),transparent_62%),radial-gradient(420px_300px_at_0%_100%,rgba(56,189,248,.10),transparent_60%)]" />
       <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col px-5 pb-10 pt-6">
-        <Link href="/?home=1" className="text-xl font-black tracking-tight">
-          NODE<span className="text-[#25D366]">.</span>BN
+        <Link href="/?home=1" className="inline-flex w-fit" aria-label="NodeBN home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/home/logo-white.png" alt="NodeBN" width={432} height={115} className="h-6 w-auto" />
         </Link>
 
         <div className="mt-10">
