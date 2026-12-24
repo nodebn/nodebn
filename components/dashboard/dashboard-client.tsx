@@ -7,6 +7,7 @@ import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklis
 import { UpgradeMoment } from "@/components/dashboard/upgrade-moment";
 import { VerifiedCard } from "@/components/dashboard/verified-card";
 import { ColourCard } from "@/components/dashboard/colour-card";
+import { VerifyEmailBanner } from "@/components/dashboard/verify-email-banner";
 import { OrderDatesCard } from "@/components/dashboard/order-dates-card";
 import { BottomNav } from "@/components/dashboard/nav/bottom-nav";
 import { MoreSheet } from "@/components/dashboard/nav/more-sheet";
@@ -42,6 +43,8 @@ import type {
 
 type Props = {
   userId: string;
+  /** False only for sellers who signed up and haven't clicked the email link yet. */
+  emailVerified?: boolean;
   userEmail: string;
   store: DashboardStore | null;
   products: DashboardProduct[];
@@ -59,6 +62,7 @@ type Props = {
 
 function DashboardClientComponent({
   userId,
+  emailVerified = true,
   userEmail,
   store,
   products,
@@ -366,6 +370,8 @@ function DashboardClientComponent({
         }
         return null;
       })()}
+
+      {store && !emailVerified ? <VerifyEmailBanner email={userEmail} /> : null}
 
       {store && !services.some((sv) => sv.is_active) && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/50">

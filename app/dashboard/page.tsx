@@ -217,6 +217,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: {
       key={subscription.plan + subscription.status}  // Force re-render on subscription change
       userId={user.id}
       userEmail={user.email ?? ""}
+      emailVerified={user.user_metadata?.nodebn_email_verified !== false}
       store={store}
       products={products}
       categories={categories}

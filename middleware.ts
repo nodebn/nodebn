@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 // Only seller and account pages run this middleware; storefront pages skip it.
 export const config = {
   matcher: [
+    "/",
     "/dashboard/:path*",
     "/admin/:path*",
     "/login/:path*",
@@ -49,7 +50,15 @@ const AUTH_PREFIXES = [
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const needsAuth = AUTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+
+  // Homepage: signed-in sellers go straight to their dashboard. Visitors
+  // without a login cookie skip the check, so the page stays fast.
+  // "/?home=1" always shows the homepage.
+  if (pathname === "/") {
+    const hasSession = request.cookies.getAll().some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+    if (!hasSession || request.nextUrl.searchParams.has("home")) return NextResponse.next();
+  }
+  const needsAuth = pathname === "/" || AUTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
   if (!needsAuth) {
     // Storefront and other public pages. Unknown store names show the store
     // page's own "not found" screen.
@@ -85,6 +94,10 @@ export async function middleware(request: NextRequest) {
       data: { user: u },
     } = await supabase.auth.getUser();
     user = u;
+  }
+
+  if (pathname === "/") {
+    return user ? copyAuthCookies(supabaseResponse, NextResponse.redirect(new URL("/dashboard", request.url))) : supabaseResponse;
   }
 
   if ((pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !user) {

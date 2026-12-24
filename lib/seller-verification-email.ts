@@ -1,0 +1,197 @@
+// The "verify your email" message sent to new sellers (and resent from the dashboard).
+const EMAIL_FROM = process.env.EMAIL_FROM || 'nodebrunei@gmail.com';
+const EMAIL_SERVICE = process.env.EMAIL_SERVICE || 'resend';
+
+export async function sendVerificationEmail(email: string, token: string, storeName: string) {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const verificationUrl = `${appUrl}/verify-seller?token=${token}`;
+
+  console.log('🔗 VERIFICATION EMAIL DEBUG:');
+  console.log('   App URL:', appUrl);
+  console.log('   Token:', token.substring(0, 20) + '...');
+  console.log('   Full verification URL:', verificationUrl);
+
+  if (!process.env.NEXT_PUBLIC_APP_URL) {
+    console.warn('⚠️  WARNING: NEXT_PUBLIC_APP_URL not set! Using localhost fallback.');
+    console.warn('   Make sure to set NEXT_PUBLIC_APP_URL=https://nodebn.vercel.app in Vercel env vars');
+  }
+
+  const emailHtml = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to NodeBN - Verify Your Account</title>
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; background-color: #f8fafc; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+        .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 30px; text-align: center; color: white; }
+        .content { padding: 40px 30px; line-height: 1.6; color: #374151; }
+        .button { display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 24px 0; box-shadow: 0 4px 14px 0 rgba(79, 70, 229, 0.3); transition: all 0.2s ease; }
+        .button:hover { transform: translateY(-1px); box-shadow: 0 6px 20px 0 rgba(79, 70, 229, 0.4); }
+        .footer { background-color: #f9fafb; padding: 24px 30px; text-align: center; color: #6b7280; font-size: 14px; border-top: 1px solid #e5e7eb; }
+        .logo { font-size: 28px; font-weight: bold; margin-bottom: 8px; color: white; }
+        .highlight { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b; margin: 24px 0; }
+        .link-text { word-break: break-all; background-color: #f3f4f6; padding: 12px; border-radius: 6px; font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace; font-size: 13px; color: #374151; border: 1px solid #d1d5db; margin: 16px 0; }
+        .unsubscribe { color: #9ca3af; text-decoration: none; }
+        .unsubscribe:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">NodeBN</div>
+            <h1>Welcome to NodeBN!</h1>
+            <p>Your WhatsApp E-commerce Journey Starts Here</p>
+        </div>
+
+        <div class="content">
+            <h2>Hello ${storeName} Team,</h2>
+
+            <p>Thank you for choosing NodeBN as your WhatsApp e-commerce platform! We're excited to help you grow your business and reach more customers through the power of WhatsApp.</p>
+
+            <div class="highlight">
+                <h3>🎉 Your Seller Account is Almost Ready!</h3>
+                <p>Your store is ready! Please verify your email address, so we know it's really you and can send you important updates about your store.</p>
+            </div>
+
+            <h3>Verify Your Email Address</h3>
+            <p>Click the button below to verify your email:</p>
+
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="${verificationUrl}" class="button">✅ Verify My Seller Account</a>
+            </div>
+
+            <p><strong>This verification link will expire in 7 days.</strong></p>
+
+             <p>If the button doesn't work, copy and paste this link into your browser:</p>
+             <p style="white-space: pre; background-color: #f3f4f6; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 14px; overflow-x: auto;">${verificationUrl}</p>
+
+            <h3>What's Next?</h3>
+            <ul>
+                <li>✅ Complete your store setup and branding</li>
+                <li>✅ Add your first products and categories</li>
+                <li>✅ Configure WhatsApp integration</li>
+                <li>✅ Start receiving orders from customers</li>
+            </ul>
+
+            <h3>Security Notice</h3>
+            <p>For your security, this verification link can only be used once. If you didn't request this verification, please ignore this email.</p>
+
+            <h3>Need Help?</h3>
+            <p>If you have any questions or need assistance with your account setup, our support team is here to help:</p>
+            <p>📧 Email: support@nodebn.com<br>
+            💬 WhatsApp: +1 (555) 123-4567<br>
+            🌐 Website: https://nodebn.com/support</p>
+
+            <p>We're committed to your success and can't wait to see your business thrive on NodeBN!</p>
+
+            <p>Best regards,<br>
+            <strong>The NodeBN Team</strong></p>
+        </div>
+
+        <div class="footer">
+            <p>© 2026 NodeBN. All rights reserved.</p>
+            <p>This email was sent to ${email}. If you no longer wish to receive these emails, you can <a href="[UNSUBSCRIBE_LINK]">unsubscribe</a>.</p>
+        </div>
+    </div>
+</body>
+</html>`;
+
+  const emailText = `
+Welcome to NodeBN!
+
+Hello ${storeName} Team,
+
+Thank you for choosing NodeBN as your WhatsApp e-commerce platform! We're excited to help you grow your business.
+
+Your store is ready! Please verify your email address by clicking this link:
+${verificationUrl}
+
+This verification link will expire in 7 days.
+
+If the link doesn't work, copy and paste it into your browser.
+
+Questions? Contact our support team at support@nodebn.com.
+
+Best regards,
+The NodeBN Team
+NodeBN - WhatsApp Commerce Made Simple
+`;
+
+  // Send email using the configured service
+  if (EMAIL_SERVICE === 'resend') {
+    const RESEND_API_KEY = process.env.RESEND_API_KEY;
+    if (!RESEND_API_KEY) {
+      throw new Error('RESEND_API_KEY not configured');
+    }
+
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: EMAIL_FROM,
+        to: email,
+        subject: 'Welcome to NodeBN - Verify Your Seller Account',
+        html: emailHtml,
+        text: emailText,
+        reply_to: 'nodebrunei@gmail.com',
+        headers: {
+          'X-Entity-Ref-ID': `seller-verification-${Date.now()}`,
+        },
+        tags: [
+          { name: 'email_type', value: 'seller_verification' },
+          { name: 'priority', value: 'high' },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Failed to send email: ${error}`);
+    }
+  } else if (EMAIL_SERVICE === 'sendgrid') {
+    const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
+    if (!SENDGRID_API_KEY) {
+      throw new Error('SENDGRID_API_KEY not configured');
+    }
+
+    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${SENDGRID_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        personalizations: [{
+          to: [{ email }],
+          subject: 'Welcome to NodeBN - Verify Your Seller Account',
+        }],
+        from: { email: EMAIL_FROM },
+        reply_to: { email: 'support@nodebn.com' },
+        content: [
+          { type: 'text/html', value: emailHtml },
+          { type: 'text/plain', value: emailText },
+        ],
+        tracking_settings: {
+          click_tracking: { enable: false },
+          open_tracking: { enable: false },
+        },
+        categories: ['seller_verification'],
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Failed to send email: ${error}`);
+    }
+  } else {
+    throw new Error(`Unsupported email service: ${EMAIL_SERVICE}`);
+  }
+}

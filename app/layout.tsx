@@ -8,6 +8,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
 import { DEFAULT_ICONS } from "@/lib/store-icons";
+import { Analytics } from "@vercel/analytics/next";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -76,6 +77,8 @@ export default function RootLayout({
         <Providers>
           {children}
         </Providers>
+        {/* Page views (no cookies, no personal data). Turn on under Vercel → Analytics. */}
+        <Analytics />
       </body>
     </html>
   );

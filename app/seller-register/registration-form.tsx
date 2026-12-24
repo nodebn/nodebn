@@ -2,210 +2,176 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
-import { BRAND_NAME } from "@/lib/brand";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { slugFromName } from "@/lib/slug-from-name";
 
-
+/**
+ * Seller sign-up in one step: email, password and store name. The account
+ * and store are created together and the seller goes straight to the setup
+ * guide; the email is verified afterwards from the link we send.
+ */
 export function SellerRegistrationForm() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [storeName, setStoreName] = useState("");
-  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; signIn?: boolean } | null>(null);
+
+  const slug = storeName.trim() ? slugFromName(storeName) : "yourshop";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setMessage(null);
     setError(null);
-
-    // Validation
-    if (!email || !password || !confirmPassword || !storeName) {
-      setError("All fields are required");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters long");
-      return;
-    }
-
-    if (!email.includes("@")) {
-      setError("Please enter a valid email address");
-      return;
-    }
+    if (!email.includes("@")) return setError({ text: "Please enter a valid email address." });
+    if (password.length < 8) return setError({ text: "Password must be at least 8 characters long." });
+    if (storeName.trim().length < 2) return setError({ text: "Please enter your store name." });
+    const waDigits = whatsapp.replace(/\D/g, "");
+    if (waDigits.length !== 7) return setError({ text: "Enter your 7-digit WhatsApp number, e.g. 8123456." });
 
     setLoading(true);
-
     try {
-      const response = await fetch("/api/seller-register", {
+      const res = await fetch("/api/seller-register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-          storeName: storeName.trim(),
-          whatsappNumber: whatsappNumber.trim() || undefined,
-        }),
+        body: JSON.stringify({ email: email.trim(), password, storeName: storeName.trim(), whatsappNumber: "+673" + whatsapp.replace(/\D/g, "") }),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Registration failed");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError({ text: data.error || "Could not create your store. Please try again.", signIn: data.code === "email_taken" });
+        setLoading(false);
+        return;
       }
-
-      setMessage(`Registration successful! We've sent a verification email to ${email}. Please check your email SPAM or JUNK and click the verification link to complete your account setup.`);
-
-      // Clear form
-      setEmail("");
-      setPassword("");
-      setConfirmPassword("");
-      setStoreName("");
-      setWhatsappNumber("");
-
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
-    } finally {
+      // Signed in straight away, then on to the setup guide.
+      const { error: signInError } = await createBrowserSupabaseClient().auth.signInWithPassword({ email: email.trim(), password });
+      if (signInError) {
+        router.replace("/login?message=" + encodeURIComponent("Your store is ready. Please sign in."));
+        return;
+      }
+      router.replace("/dashboard");
+    } catch {
+      setError({ text: "Could not create your store. Please check your connection and try again." });
       setLoading(false);
     }
   }
 
+  const field = "h-12 w-full rounded-xl border border-white/15 bg-white/[0.06] px-4 text-base text-white outline-none transition placeholder:text-white/35 focus:border-[#25D366] focus:bg-white/[0.08]";
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-md border-border/80 shadow-md">
-        <CardHeader>
-          <CardTitle>
-            {BRAND_NAME}
-            <span className="block text-base font-normal text-muted-foreground">
-              Become a Seller
-            </span>
-          </CardTitle>
-          <CardDescription>
-            Create your seller account and start selling on WhatsApp with {BRAND_NAME}.
-          </CardDescription>
-        </CardHeader>
+    <div className="relative min-h-screen overflow-hidden bg-[#07080d] text-white">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_380px_at_80%_0%,rgba(37,211,102,.22),transparent_62%),radial-gradient(420px_300px_at_0%_100%,rgba(56,189,248,.10),transparent_60%)]" />
+      <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col px-5 pb-10 pt-6">
+        <Link href="/?home=1" className="text-xl font-black tracking-tight">
+          NODE<span className="text-[#25D366]">.</span>BN
+        </Link>
 
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
-            {message && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
-                {message}
-              </div>
-            )}
+        <div className="mt-10">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-bold">🇧🇳 Free to start · 14-day Pro trial</span>
+          <h1 className="mt-4 text-[34px] font-black leading-[1.05] tracking-tight">
+            Create your store
+            <br />
+            <span className="bg-gradient-to-r from-[#bbf7d0] to-[#25D366] bg-clip-text text-transparent">in under a minute.</span>
+          </h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-white/70">Then a short guide helps you add your bank, delivery and first product.</p>
+        </div>
 
-            {error && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                {error}
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your@email.com"
-                autoComplete="email"
+        <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
+          <div>
+            <label htmlFor="store-name" className="mb-1.5 block text-sm font-semibold text-white/85">Store name</label>
+            <input id="store-name" className={field} placeholder="e.g. Kuih Mama" value={storeName} onChange={(e) => setStoreName(e.target.value)} autoComplete="organization" maxLength={60} required />
+            <p className="mt-1.5 text-xs text-white/50">
+              Your link: <span className="font-semibold text-[#86efac]">nodebn.vercel.app/{slug}</span>
+            </p>
+          </div>
+          <div>
+            <label htmlFor="whatsapp" className="mb-1.5 block text-sm font-semibold text-white/85">WhatsApp number</label>
+            <div className="flex h-12 overflow-hidden rounded-xl border border-white/15 bg-white/[0.06] transition focus-within:border-[#25D366] focus-within:bg-white/[0.08]">
+              <span className="flex items-center gap-1.5 border-r border-white/15 px-3 text-base text-white/70" aria-hidden>🇧🇳 +673</span>
+              <input
+                id="whatsapp"
+                type="tel"
+                inputMode="numeric"
+                className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-white outline-none placeholder:text-white/35"
+                placeholder="8123456"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value.replace(/[^\d ]/g, "").slice(0, 8))}
+                autoComplete="tel-national"
                 required
               />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="store-name">Store Name</Label>
-              <Input
-                id="store-name"
-                value={storeName}
-                onChange={(e) => setStoreName(e.target.value)}
-                placeholder="Your Store Name"
-                autoComplete="organization"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
+            <p className="mt-1.5 text-xs text-white/50">Customers&apos; orders are sent to this number.</p>
+          </div>
+          <div>
+            <label htmlFor="email" className="mb-1.5 block text-sm font-semibold text-white/85">Email</label>
+            <input id="email" type="email" inputMode="email" className={field} placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" required />
+          </div>
+          <div>
+            <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-white/85">Password</label>
+            <div className="relative">
+              <input
                 id="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
+                className={`${field} pr-12`}
+                placeholder="At least 8 characters"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Create a strong password"
                 autoComplete="new-password"
                 required
               />
-              <p className="text-xs text-muted-foreground">
-                Must be at least 8 characters long
-              </p>
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-white/60"
+              >
+                {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+              </button>
             </div>
+          </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirm-password">Confirm Password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm your password"
-                autoComplete="new-password"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="whatsapp">WhatsApp Number (Optional)</Label>
-              <Input
-                id="whatsapp"
-                value={whatsappNumber}
-                onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="+6731234567"
-                autoComplete="tel"
-              />
-              <p className="text-xs text-muted-foreground">
-                Enter full international number with country code (e.g., +6731234567). Used for customer order notifications.
-              </p>
-            </div>
-          </CardContent>
-
-          <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Creating Account..." : "Create Seller Account"}
-            </Button>
-
-            <div className="text-center space-y-2">
-              <p className="text-sm text-muted-foreground">
-                Already have an account?{" "}
-                <Link href="/login" className="text-primary hover:underline">
+          {error ? (
+            <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              {error.text}{" "}
+              {error.signIn ? (
+                <Link href="/login" className="font-bold text-white underline">
                   Sign in
                 </Link>
-              </p>
-              <Button variant="link" asChild className="text-sm">
-                <Link href="/">Back to home</Link>
-              </Button>
+              ) : null}
             </div>
-          </CardFooter>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] text-base font-extrabold text-[#04140a] shadow-[0_12px_32px_rgba(37,211,102,.32)] transition active:scale-[0.98] disabled:opacity-70"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="size-5 animate-spin" /> Creating your store…
+              </>
+            ) : (
+              "Create my store →"
+            )}
+          </button>
+          <p className="text-center text-xs leading-relaxed text-white/45">
+            By creating a store you agree to our{" "}
+            <Link href="/legal/terms-of-service" className="underline">Terms</Link> and{" "}
+            <Link href="/legal/privacy-policy" className="underline">Privacy Policy</Link>.
+          </p>
         </form>
-      </Card>
+
+        <p className="mt-8 text-center text-sm text-white/65">
+          Already selling on NodeBN?{" "}
+          <Link href="/login" className="font-bold text-white underline-offset-2 hover:underline">
+            Sign in
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }
