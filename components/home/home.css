@@ -65,11 +65,6 @@
 .nbh .step{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:20px;background:#fff;box-shadow:0 1px 0 rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06)}
 .nbh .n{width:38px;height:38px;border-radius:12px;background:#0b0c10;color:var(--g);font-weight:900;display:flex;align-items:center;justify-content:center;flex:none}
 .nbh .step b{font-size:16px}.nbh .step p{font-size:14px;color:#5b6170;margin:3px 0 0;line-height:1.45}
-.nbh .storecard{margin-top:20px;display:flex;gap:14px;padding:14px;border-radius:22px;background:#fff;align-items:center;box-shadow:0 8px 24px rgba(15,23,42,.08)}
-.nbh .storecard img{width:62px;height:62px;border-radius:16px;object-fit:cover;object-position:top}
-.nbh .sc-t{flex:1;min-width:0}.nbh .storecard b{font-size:17px}
-.nbh .sc-live{font-size:11.5px;font-weight:800;letter-spacing:.1em;color:#16a34a;text-transform:uppercase}
-.nbh .sc-sub{font-size:13px;color:#5b6170;margin-top:2px}.nbh .sc-go{font-weight:800;font-size:14px;color:#16a34a;white-space:nowrap}
 .nbh .feats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
 .nbh .feat{padding:16px;border-radius:20px;background:#fff;box-shadow:0 1px 0 rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06)}
 .nbh .fi{width:42px;height:42px;border-radius:13px;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center}
@@ -96,6 +91,22 @@
 .nbh .sticky{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:10px;padding:9px 9px 9px 16px;border-radius:20px;background:rgba(10,11,15,.94);color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);box-shadow:0 20px 50px rgba(0,0,0,.45)}
 .nbh .st{flex:1;min-width:0;font-size:12.5px;line-height:1.3;color:rgba(255,255,255,.7)}.nbh .st b{display:block;font-size:14.5px;color:#fff}
 .nbh .sticky .cta{padding:11px 15px;font-size:14px}
+.nbh .stores-sec{padding-top:8px}
+.nbh .stores{display:grid;grid-auto-flow:column;grid-auto-columns:62%;gap:12px;margin:22px -20px 0;padding:4px 20px 16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;scrollbar-width:none}
+.nbh .stores::-webkit-scrollbar{display:none}
+.nbh .scard{scroll-snap-align:start;display:flex;flex-direction:column;border-radius:22px;background:#fff;overflow:hidden;box-shadow:0 1px 0 rgba(15,23,42,.06),0 10px 28px rgba(15,23,42,.08);transition:transform .15s,box-shadow .15s}
+.nbh .scard:hover{transform:translateY(-2px);box-shadow:0 1px 0 rgba(15,23,42,.06),0 16px 36px rgba(15,23,42,.12)}
+.nbh .collage{overflow:hidden;display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:2px;aspect-ratio:3/2;background:#eef0f3}
+.nbh .collage img{width:100%;height:100%;object-fit:cover;display:block}
+.nbh .collage img:first-child{grid-row:span 2}
+.nbh .collage.n2 img:nth-child(2){grid-row:span 2;height:100%}
+.nbh .collage img{min-height:0}
+.nbh .collage.n1{grid-template-columns:1fr}
+.nbh .sbody{position:relative;padding:30px 14px 14px}
+.nbh .slogo{position:absolute;left:12px;top:-24px;width:48px;height:48px;border-radius:14px;object-fit:cover;background:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(15,23,42,.15)}
+.nbh .sname{display:flex;align-items:center;gap:5px;font-size:16px;min-width:0}.nbh .sname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nbh .smeta{display:block;font-size:13px;color:#5b6170;margin-top:2px}
+.nbh .more{display:inline-block;margin-top:6px;font-weight:800;font-size:15px;color:#16a34a}
 @media (max-width:359px){.nbh h1{font-size:34px}.nbh .ba{grid-template-columns:1fr}.nbh .stage{height:380px}.nbh .phone{width:220px}}
 @media (min-width:900px){
  .nbh h1{font-size:66px;letter-spacing:-3px}.nbh .lead{font-size:19px;max-width:520px}
@@ -103,5 +114,5 @@
  .nbh .stage{height:600px;margin:0}.nbh .phone{width:300px}
  .nbh .how{grid-template-columns:1fr 1fr;align-items:center}
  .nbh .feats,.nbh .plans{grid-template-columns:repeat(3,1fr)}.nbh .plan.pop{margin-top:0}
- .nbh .ba{max-width:760px}.nbh .sticky{display:none}.nbh footer{padding-bottom:40px}
+ .nbh .ba{max-width:760px}.nbh .stores{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);grid-auto-columns:auto;margin:22px 0 0;padding:4px 0 16px;overflow:visible}.nbh .sticky{display:none}.nbh footer{padding-bottom:40px}
 }
