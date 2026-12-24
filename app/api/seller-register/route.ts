@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createStoreForOwner } from '@/lib/new-store';
+import { sendVerificationEmail } from '@/lib/seller-verification-email';
 import { getServerSupabase } from '@/lib/supabase/public';
 import { randomBytes } from 'crypto';
 
@@ -129,309 +130,98 @@ NodeBN - WhatsApp Commerce Made Simple
   }
 }
 
-async function sendVerificationEmail(email: string, token: string, storeName: string) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const verificationUrl = `${appUrl}/verify-seller?token=${token}`;
-
-  console.log('🔗 VERIFICATION EMAIL DEBUG:');
-  console.log('   App URL:', appUrl);
-  console.log('   Token:', token.substring(0, 20) + '...');
-  console.log('   Full verification URL:', verificationUrl);
-
-  if (!process.env.NEXT_PUBLIC_APP_URL) {
-    console.warn('⚠️  WARNING: NEXT_PUBLIC_APP_URL not set! Using localhost fallback.');
-    console.warn('   Make sure to set NEXT_PUBLIC_APP_URL=https://nodebn.vercel.app in Vercel env vars');
-  }
-
-  const emailHtml = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Welcome to NodeBN - Verify Your Account</title>
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 0; background-color: #f8fafc; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
-        .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 30px; text-align: center; color: white; }
-        .content { padding: 40px 30px; line-height: 1.6; color: #374151; }
-        .button { display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; text-decoration: none; border-radius: 8px; font-weight: 600; margin: 24px 0; box-shadow: 0 4px 14px 0 rgba(79, 70, 229, 0.3); transition: all 0.2s ease; }
-        .button:hover { transform: translateY(-1px); box-shadow: 0 6px 20px 0 rgba(79, 70, 229, 0.4); }
-        .footer { background-color: #f9fafb; padding: 24px 30px; text-align: center; color: #6b7280; font-size: 14px; border-top: 1px solid #e5e7eb; }
-        .logo { font-size: 28px; font-weight: bold; margin-bottom: 8px; color: white; }
-        .highlight { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b; margin: 24px 0; }
-        .link-text { word-break: break-all; background-color: #f3f4f6; padding: 12px; border-radius: 6px; font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace; font-size: 13px; color: #374151; border: 1px solid #d1d5db; margin: 16px 0; }
-        .unsubscribe { color: #9ca3af; text-decoration: none; }
-        .unsubscribe:hover { text-decoration: underline; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <div class="logo">NodeBN</div>
-            <h1>Welcome to NodeBN!</h1>
-            <p>Your WhatsApp E-commerce Journey Starts Here</p>
-        </div>
-
-        <div class="content">
-            <h2>Hello ${storeName} Team,</h2>
-
-            <p>Thank you for choosing NodeBN as your WhatsApp e-commerce platform! We're excited to help you grow your business and reach more customers through the power of WhatsApp.</p>
-
-            <div class="highlight">
-                <h3>🎉 Your Seller Account is Almost Ready!</h3>
-                <p>To complete your store registration and start creating your online storefront, please verify your email address.</p>
-            </div>
-
-            <h3>Verify Your Email Address</h3>
-            <p>Click the button below to verify your email and activate your seller account:</p>
-
-            <div style="text-align: center; margin: 30px 0;">
-                <a href="${verificationUrl}" class="button">✅ Verify My Seller Account</a>
-            </div>
-
-            <p><strong>This verification link will expire in 24 hours.</strong></p>
-
-             <p>If the button doesn't work, copy and paste this link into your browser:</p>
-             <p style="white-space: pre; background-color: #f3f4f6; padding: 10px; border-radius: 4px; font-family: monospace; font-size: 14px; overflow-x: auto;">${verificationUrl}</p>
-
-            <h3>What's Next?</h3>
-            <ul>
-                <li>✅ Complete your store setup and branding</li>
-                <li>✅ Add your first products and categories</li>
-                <li>✅ Configure WhatsApp integration</li>
-                <li>✅ Start receiving orders from customers</li>
-            </ul>
-
-            <h3>Security Notice</h3>
-            <p>For your security, this verification link can only be used once. If you didn't request this verification, please ignore this email.</p>
-
-            <h3>Need Help?</h3>
-            <p>If you have any questions or need assistance with your account setup, our support team is here to help:</p>
-            <p>📧 Email: support@nodebn.com<br>
-            💬 WhatsApp: +1 (555) 123-4567<br>
-            🌐 Website: https://nodebn.com/support</p>
-
-            <p>We're committed to your success and can't wait to see your business thrive on NodeBN!</p>
-
-            <p>Best regards,<br>
-            <strong>The NodeBN Team</strong></p>
-        </div>
-
-        <div class="footer">
-            <p>© 2026 NodeBN. All rights reserved.</p>
-            <p>This email was sent to ${email}. If you no longer wish to receive these emails, you can <a href="[UNSUBSCRIBE_LINK]">unsubscribe</a>.</p>
-        </div>
-    </div>
-</body>
-</html>`;
-
-  const emailText = `
-Welcome to NodeBN!
-
-Hello ${storeName} Team,
-
-Thank you for choosing NodeBN as your WhatsApp e-commerce platform! We're excited to help you grow your business.
-
-To complete your store registration and start selling, please verify your email address by clicking this link:
-${verificationUrl}
-
-This verification link will expire in 24 hours for security.
-
-If the link doesn't work, copy and paste it into your browser.
-
-Questions? Contact our support team at support@nodebn.com.
-
-Best regards,
-The NodeBN Team
-NodeBN - WhatsApp Commerce Made Simple
-`;
-
-  // Send email using the configured service
-  if (EMAIL_SERVICE === 'resend') {
-    const RESEND_API_KEY = process.env.RESEND_API_KEY;
-    if (!RESEND_API_KEY) {
-      throw new Error('RESEND_API_KEY not configured');
-    }
-
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: EMAIL_FROM,
-        to: email,
-        subject: 'Welcome to NodeBN - Verify Your Seller Account',
-        html: emailHtml,
-        text: emailText,
-        reply_to: 'nodebrunei@gmail.com',
-        headers: {
-          'X-Entity-Ref-ID': `seller-verification-${Date.now()}`,
-        },
-        tags: [
-          { name: 'email_type', value: 'seller_verification' },
-          { name: 'priority', value: 'high' },
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Failed to send email: ${error}`);
-    }
-  } else if (EMAIL_SERVICE === 'sendgrid') {
-    const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
-    if (!SENDGRID_API_KEY) {
-      throw new Error('SENDGRID_API_KEY not configured');
-    }
-
-    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${SENDGRID_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{
-          to: [{ email }],
-          subject: 'Welcome to NodeBN - Verify Your Seller Account',
-        }],
-        from: { email: EMAIL_FROM },
-        reply_to: { email: 'support@nodebn.com' },
-        content: [
-          { type: 'text/html', value: emailHtml },
-          { type: 'text/plain', value: emailText },
-        ],
-        tracking_settings: {
-          click_tracking: { enable: false },
-          open_tracking: { enable: false },
-        },
-        categories: ['seller_verification'],
-      }),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Failed to send email: ${error}`);
-    }
-  } else {
-    throw new Error(`Unsupported email service: ${EMAIL_SERVICE}`);
-  }
+/**
+ * Seller sign-up: creates the account and the store straight away, so the
+ * seller goes directly into the setup guide. The email address is verified
+ * afterwards (link in the email; a dashboard banner reminds them until then).
+ */
+// Simple spam guard: at most 5 sign-ups per 10 minutes from one address
+// (per server instance).
+const recentSignups = new Map<string, number[]>();
+function tooManySignups(ip: string) {
+  const now = Date.now();
+  const list = (recentSignups.get(ip) ?? []).filter((t) => now - t < 10 * 60 * 1000);
+  if (list.length >= 5) return true;
+  list.push(now);
+  recentSignups.set(ip, list);
+  if (recentSignups.size > 5000) recentSignups.clear();
+  return false;
 }
 
 export async function POST(request: NextRequest) {
   try {
+
     const body: SellerRegistrationRequest = await request.json();
-    const { email, password, storeName, whatsappNumber } = body;
+    const email = String(body?.email ?? '').trim().toLowerCase();
+    const password = String(body?.password ?? '');
+    const storeName = String(body?.storeName ?? '').trim();
+    const whatsappNumber = body?.whatsappNumber ? String(body.whatsappNumber).trim() : undefined;
 
-    // Validate input
     if (!email || !password || !storeName) {
-      return NextResponse.json(
-        { error: 'Email, password, and store name are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Email, password and store name are required.' }, { status: 400 });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+      return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return NextResponse.json({ error: 'Password must be at least 8 characters long.' }, { status: 400 });
+    }
+    const waDigits = (whatsappNumber ?? '').replace(/\D/g, '');
+    if (!/^673\d{7}$/.test(waDigits)) {
+      return NextResponse.json({ error: 'Enter your Brunei WhatsApp number: +673 and 7 digits.' }, { status: 400 });
+    }
+    if (storeName.length < 2 || storeName.length > 60) {
+      return NextResponse.json({ error: 'Store name must be 2 to 60 characters.' }, { status: 400 });
     }
 
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: 'Password must be at least 8 characters long' },
-        { status: 400 }
-      );
+    const ip = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown';
+    if (tooManySignups(ip)) {
+      return NextResponse.json({ error: 'Too many sign-ups from this network. Please try again in a few minutes.' }, { status: 429 });
     }
 
-    const supabase = createServerSupabaseClient();
-    // Verification tokens are only readable with the admin client.
     const admin = getServerSupabase();
 
-    // Clean up any existing verification tokens for this email first
-    // This handles re-registration cases and deleted accounts
-    console.log('🧹 CLEANUP: Deleting existing tokens for email:', email);
-    const { error: deleteError, count } = await admin
-      .from('seller_verification_tokens')
-      .delete({ count: 'exact' })
-      .eq('email', email);
-
-    console.log('🧹 CLEANUP RESULT:', { error: deleteError, deletedCount: count });
-
-    if (deleteError) {
-      console.error('❌ DELETE ERROR:', deleteError);
-      return NextResponse.json(
-        { error: 'Failed to clean up existing tokens. Please try again.' },
-        { status: 500 }
-      );
-    } else {
-      console.log('✅ Tokens cleaned up successfully, count:', count);
-    }
-
-    // Generate new verification token
-    const token = randomBytes(16).toString('base64url');
-    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
-
-    console.log('🎫 GENERATED TOKEN DEBUG:');
-    console.log('   Token:', token.substring(0, 20) + '...');
-    console.log('   Expires:', expiresAt.toISOString());
-
-    // Create user account
-    console.log('👤 Creating user account...');
-    const { data, error } = await supabase.auth.signUp({
+    // The account can sign in now; nodebn_email_verified tracks the email link.
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
-      options: {
-        data: {
-          store_name: storeName,
-          whatsapp_number: whatsappNumber,
-        },
-      },
+      email_confirm: true,
+      user_metadata: { store_name: storeName, whatsapp_number: '+' + waDigits, nodebn_email_verified: false },
     });
-
-    if (error || !data.user) {
-      console.error('User signup error:', error);
+    if (createError || !created?.user) {
+      const taken = /already|registered|exists/i.test(createError?.message ?? '');
+      if (!taken) console.error('Seller sign-up error:', createError?.message);
       return NextResponse.json(
-        { error: 'Failed to create account. Email may already be registered.' },
-        { status: 400 }
+        { error: taken ? 'This email already has an account. Please sign in instead.' : 'Could not create your account. Please try again.', code: taken ? 'email_taken' : 'failed' },
+        { status: taken ? 409 : 500 },
       );
     }
+    const userId = created.user.id;
 
-    console.log('✅ User created:', data.user.id);
-
-    // Insert new verification token
-    console.log('🎫 CREATING TOKEN...');
-    const { error: insertError } = await admin
-      .from('seller_verification_tokens')
-      .insert({
-        email,
-        token,
-        expires_at: expiresAt.toISOString(),
-        user_id: data.user.id,
-      });
-
-    if (insertError) {
-      console.error('❌ INSERT ERROR:', insertError);
-      return NextResponse.json(
-        { error: 'Failed to create verification token. Please try again.' },
-        { status: 500 }
-      );
+    const slug = await createStoreForOwner(userId, storeName, '+' + waDigits);
+    if (!slug) {
+      // Don't leave an account without a store behind.
+      await admin.auth.admin.deleteUser(userId).catch(() => {});
+      return NextResponse.json({ error: 'Could not create your store. Please try again.' }, { status: 500 });
     }
 
-    console.log('✅ Token inserted successfully');
+    // Verification link (best effort: the seller is in either way).
+    await admin.from('seller_verification_tokens').delete().eq('email', email);
+    const token = randomBytes(16).toString('base64url');
+    const { error: tokenError } = await admin.from('seller_verification_tokens').insert({
+      email,
+      token,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      user_id: userId,
+    });
+    if (tokenError) console.error('Verification token error:', tokenError.message);
+    else await sendVerificationEmail(email, token, storeName).catch((e) => console.error('Verification email failed:', e));
 
-    // Send verification email
-    await sendVerificationEmail(email, token, storeName);
+    await sendAdminNotification(email, storeName, whatsappNumber).catch(() => {});
 
-    // Send admin notification
-    await sendAdminNotification(email, storeName, whatsappNumber);
-
-    return NextResponse.json({ message: 'Registration successful! Please check your email for verification.' });
-
+    return NextResponse.json({ ok: true, slug });
   } catch (error) {
     console.error('Registration error:', error);
-    return NextResponse.json(
-      { error: 'Registration failed. Please try again.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Registration failed. Please try again.' }, { status: 500 });
   }
 }

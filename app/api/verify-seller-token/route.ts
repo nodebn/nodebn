@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { notifyAdminsNewStore } from "@/lib/admin-alerts";
+import { createStoreForOwner } from "@/lib/new-store";
 // Admin client with no login cookie, so these queries always run with
 // service-role permissions, even when the visitor is logged in.
 import { getServerSupabase } from '@/lib/supabase/public';
@@ -114,51 +114,15 @@ export async function POST(request: NextRequest) {
       console.log('🔍 TOKEN VERIFICATION DEBUG: User confirmed successfully');
     }
 
-    // Get user details and create store/subscription
+    // Mark the email as verified, and make sure the store exists (older
+    // sign-ups only got their store at this step).
     const { data: userDetails, error: userError } = await supabaseAdmin.auth.admin.getUserById(tokenData.user_id);
     if (userError) {
-      console.error('🔍 TOKEN VERIFICATION DEBUG: Failed to get user details:', userError);
+      console.error('Verify: could not load the user:', userError.message);
     } else {
-      const storeName = userDetails.user.user_metadata?.store_name;
-      const whatsappNumber = userDetails.user.user_metadata?.whatsapp_number;
-
-      if (storeName) {
-        // Create store
-        const slug = storeName.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
-        const { error: storeError } = await supabaseAdmin
-          .from('stores')
-          .insert({
-            owner_id: tokenData.user_id,
-            name: storeName,
-            slug: slug,
-            whatsapp_number: whatsappNumber || null,
-            plan: 'free',
-            is_active: true,
-          });
-
-        if (storeError) {
-          console.error('🔍 TOKEN VERIFICATION DEBUG: Failed to create store:', storeError);
-        } else {
-          console.log('🔍 TOKEN VERIFICATION DEBUG: Store created successfully');
-          // Let NodeBN admins know (phone alert on the admin app).
-          await notifyAdminsNewStore({ name: storeName, slug });
-        }
-
-        // Create subscription
-        const { error: subError } = await supabaseAdmin
-          .from('subscriptions')
-          .insert({
-            user_id: tokenData.user_id,
-            plan: 'free',
-            status: 'active',
-          });
-
-        if (subError) {
-          console.error('🔍 TOKEN VERIFICATION DEBUG: Failed to create subscription:', subError);
-        } else {
-          console.log('🔍 TOKEN VERIFICATION DEBUG: Subscription created successfully');
-        }
-      }
+      const meta = userDetails.user.user_metadata ?? {};
+      await supabaseAdmin.auth.admin.updateUserById(tokenData.user_id, { user_metadata: { ...meta, nodebn_email_verified: true } });
+      if (meta.store_name) await createStoreForOwner(tokenData.user_id, String(meta.store_name), meta.whatsapp_number ?? null);
     }
 
     return NextResponse.json({
