@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Package } from "lucide-react";
 
 import { StoreHeader } from "@/components/storefront/store-header";
+import { PreviewProducts } from "@/components/preview/preview-products";
 import { getAdminUser } from "@/lib/admin";
-import { formatMoney } from "@/lib/format";
 import { getPreviewByCode, previewState } from "@/lib/previews";
 import { getServerSupabase } from "@/lib/supabase/public";
 
@@ -75,41 +73,14 @@ export default async function PreviewPage({ params }: { params: { code: string }
           <span className="text-sm text-zinc-500">{products.length} items</span>
         </div>
         {products.length ? (
-          <>
-            {groups.length > 1 ? (
-              <nav aria-label="Categories" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {groups.map(([cat]) => (
-                  <a key={cat} href={`#${anchor(cat)}`} className="shrink-0 rounded-full border bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
-                    {cat}
-                  </a>
-                ))}
-              </nav>
-            ) : null}
-            {groups.map(([cat, items]) => (
-              <section key={cat} id={anchor(cat)} className="mb-6 scroll-mt-16">
-                {groups.length > 1 ? <h3 className="mb-2 text-base font-bold">{cat}</h3> : null}
-                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  {items.map((p) => (
-                    <li key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 dark:bg-zinc-900">
-                      <div className="relative aspect-square bg-zinc-100 dark:bg-zinc-800">
-                        {p.image_url ? (
-                          <Image src={p.image_url} alt={p.name} fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover" />
-                        ) : (
-                          <div className="flex h-full items-center justify-center">
-                            <Package className="size-10 text-zinc-300" aria-hidden />
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-3">
-                        <p className="line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
-                        <p className="mt-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">{formatMoney(p.price_cents, "BND")}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </>
+          <PreviewProducts
+            storeName={preview.name}
+            groups={groups.map(([cat, items]) => ({
+              name: cat,
+              anchor: anchor(cat),
+              items: items.map((p) => ({ id: p.id, name: p.name, price_cents: p.price_cents, description: p.description, image_url: p.image_url })),
+            }))}
+          />
         ) : (
           <p className="rounded-2xl bg-white p-6 text-center text-sm text-zinc-500 ring-1 ring-black/5">Products are being added.</p>
         )}
