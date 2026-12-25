@@ -215,7 +215,6 @@ type Service = {
 };
 
 type Promo = {
-  id: string;
   code: string;
   discount_type: "fixed" | "percentage";
   value: number;
@@ -521,6 +520,7 @@ const CheckoutInner = memo(function Checkout({
   sellerWhatsappNumber,
   subscription: serverSubscription,
   fulfilment: schedule = EMPTY_SETTINGS,
+  initialCounts,
 }: CheckoutProps) {
   // Add error state for better error handling
   const [checkoutError] = useState<string | null>(null);
@@ -528,7 +528,10 @@ const CheckoutInner = memo(function Checkout({
   const { items, storeId: cartStoreId, setQuantity, clearCart } = useCart();
   const [services, setServices] = useState<Service[]>([]);
   const [servicesLoaded, setServicesLoaded] = useState(false);
-  const [promos, setPromos] = useState<Promo[]>([]);
+  // The code a shopper applied (checked on the server; codes are never listed to shoppers).
+  const [promo, setPromo] = useState<Promo | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentMethod[]>([]);
 
   const [name, setName] = useState("");
@@ -538,7 +541,7 @@ const CheckoutInner = memo(function Checkout({
   const [remembered, setRemembered] = useState(false);
   const [stockCheck, setStockCheck] = useState(0);
   const [promoCode, setPromoCode] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState(0);
+
   const [promoApplied, setPromoApplied] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState("");
   const [fulfilmentDate, setFulfilmentDate] = useState("");
@@ -580,15 +583,6 @@ const CheckoutInner = memo(function Checkout({
       setServices(data || []);
       setServicesLoaded(true);
     };
-    const fetchPromos = async () => {
-      const supabase = getPublicSupabase();
-      const { data } = await supabase
-        .from("promo_codes")
-        .select("id, code, discount_type, value")
-        .eq("store_id", storeId)
-        .eq("is_active", true);
-      setPromos(data || []);
-    };
     const fetchPayments = async () => {
       const supabase = getPublicSupabase();
       const { data } = await supabase
@@ -600,7 +594,6 @@ const CheckoutInner = memo(function Checkout({
       setPayments((data || []).filter((p) => !RETIRED_PAYMENT_METHODS.includes(p.bank_name)));
     };
     fetchServices();
-    fetchPromos();
     fetchPayments();
 
     // Prevent page refresh on iPad keyboard interactions
@@ -743,31 +736,45 @@ const CheckoutInner = memo(function Checkout({
     [cartForThisStore],
   );
 
+  // Same rules as the server: fixed is whole BND, percentage is of the items; never below zero.
+  const appliedDiscount = promo
+    ? Math.min(promo.discount_type === "fixed" ? Math.round(promo.value * 100) : Math.round(subtotal * (promo.value / 100)), subtotal + serviceFee)
+    : 0;
   const totalForDisplay = subtotal + serviceFee - appliedDiscount;
 
   const currency = cartForThisStore[0]?.currency ?? "BND";
 
-  const applyPromo = () => {
+  const applyPromo = async () => {
     const code = promoCode.toUpperCase().trim();
-    const promo = promos.find(p => p.code.toUpperCase() === code);
-    if (!promo) {
-      alert("Invalid promo code");
-      return;
+    if (!code) return setPromoError("Enter a promo code.");
+    setPromoBusy(true);
+    setPromoError(null);
+    try {
+      const res = await fetch("/api/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPromoError(data.error || "That promo code isn't valid for this store.");
+        return;
+      }
+      setPromo({ code: data.code, discount_type: data.discount_type, value: data.value });
+      setPromoCode(data.code);
+      setPromoApplied(true);
+    } catch {
+      setPromoError("Couldn't check the code. Please try again.");
+    } finally {
+      setPromoBusy(false);
     }
-    let discount = 0;
-    if (promo.discount_type === "fixed") {
-      discount = promo.value * 100; // value in BND to cents
-    } else if (promo.discount_type === "percentage") {
-      discount = Math.round(subtotal * (promo.value / 100.0));
-    }
-    setAppliedDiscount(discount);
-    setPromoApplied(true);
   };
 
   const removePromo = () => {
     setPromoCode("");
-    setAppliedDiscount(0);
+    setPromo(null);
     setPromoApplied(false);
+    setPromoError(null);
   };
 
 
@@ -1046,7 +1053,7 @@ const CheckoutInner = memo(function Checkout({
           />
         </form>
 
-        {promos.length > 0 ? (
+        {(initialCounts?.promos ?? 0) > 0 ? (
           <div className="mt-3 rounded-[20px] bg-white ring-1 ring-black/[0.06] dark:bg-zinc-900 dark:ring-white/10">
             <Accordion type="single" collapsible defaultValue={promoApplied ? "promo" : undefined}>
               <AccordionItem value="promo" className="border-0">
@@ -1072,16 +1079,30 @@ const CheckoutInner = memo(function Checkout({
                       <Input
                         placeholder="Enter code"
                         value={promoCode}
-                        onChange={(e) => setPromoCode(e.target.value)}
+                        onChange={(e) => {
+                          setPromoCode(e.target.value);
+                          setPromoError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void applyPromo();
+                          }
+                        }}
                         className="h-11 rounded-xl text-base uppercase"
                         inputMode="text"
                         autoCapitalize="characters"
                         autoComplete="off"
                         aria-label="Promo code"
                       />
-                      <Button variant="outline" className="h-11 rounded-xl px-5" onClick={applyPromo}>Apply</Button>
+                      <Button variant="outline" className="h-11 rounded-xl px-5" onClick={() => void applyPromo()} disabled={promoBusy}>
+                        {promoBusy ? "Checking…" : "Apply"}
+                      </Button>
                     </div>
                   )}
+                  {promoError ? (
+                    <p role="alert" className="mt-2 text-sm text-red-600">{promoError}</p>
+                  ) : null}
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
