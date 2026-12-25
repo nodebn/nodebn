@@ -379,7 +379,7 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
     try {
       const rows = SERVICE_CHOICES.filter((c) => chosen.includes(c.id)).map((c) => ({
         store_id: store.id,
-        name: c.id === "pickup" && place.trim() ? `Pickup @ ${place.trim().slice(0, 40)}` : c.name,
+        name: c.id === "pickup" && place.trim() ? `Pickup @ ${place.trim().replace(/\s+/g, " ").slice(0, 120)}` : c.name,
         // Shoppers see this at checkout, so it is written for them.
         description: c.shopperNote,
         fee_cents: c.id === "delivery" ? feeCents : 0,
@@ -424,7 +424,7 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
       {chosen.includes("pickup") && (
         <div className="mt-3">
           <Label htmlFor="pickup-place">Pickup place <span className="font-normal text-muted-foreground">(optional)</span></Label>
-          <Input id="pickup-place" value={place} onChange={(e) => setPlace(e.target.value)} className="mt-1 text-base" placeholder="e.g. Kiulap, Gadong" />
+          <Input id="pickup-place" value={place} onChange={(e) => setPlace(e.target.value)} className="mt-1 text-base" placeholder="e.g. Kiulap, Gadong" maxLength={120} />
         </div>
       )}
       {chosen.includes("delivery") && (
