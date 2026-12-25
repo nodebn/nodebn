@@ -48,6 +48,17 @@ export default async function PreviewPage({ params }: { params: { code: string }
   if (!(await getAdminUser())) await getServerSupabase().rpc("count_preview_view", { p_code: preview.code });
 
   const cover = products.find((p) => p.image_url)?.image_url ?? null;
+  // Category sections in the order they were added; products without one last, as "Other".
+  const groupMap = new Map<string, typeof products>();
+  for (const p of products) {
+    const key = p.category?.trim() || "";
+    groupMap.set(key, [...(groupMap.get(key) ?? []), p]);
+  }
+  const named = Array.from(groupMap.entries()).filter(([k]) => k);
+  const groups: [string, typeof products][] = named.length
+    ? [...named, ...(groupMap.get("") ? ([["Other", groupMap.get("")!]] as [string, typeof products][]) : [])]
+    : [["", products]];
+  const anchor = (cat: string) => "cat-" + (cat.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all");
   const daysLeft = Math.max(1, Math.ceil((new Date(preview.expires_at).getTime() - Date.now()) / 86400000));
 
   return (
@@ -64,25 +75,41 @@ export default async function PreviewPage({ params }: { params: { code: string }
           <span className="text-sm text-zinc-500">{products.length} items</span>
         </div>
         {products.length ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {products.map((p) => (
-              <li key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 dark:bg-zinc-900">
-                <div className="relative aspect-square bg-zinc-100 dark:bg-zinc-800">
-                  {p.image_url ? (
-                    <Image src={p.image_url} alt={p.name} fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover" />
-                  ) : (
-                    <div className="flex h-full items-center justify-center">
-                      <Package className="size-10 text-zinc-300" aria-hidden />
-                    </div>
-                  )}
-                </div>
-                <div className="p-3">
-                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
-                  <p className="mt-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">{formatMoney(p.price_cents, "BND")}</p>
-                </div>
-              </li>
+          <>
+            {groups.length > 1 ? (
+              <nav aria-label="Categories" className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {groups.map(([cat]) => (
+                  <a key={cat} href={`#${anchor(cat)}`} className="shrink-0 rounded-full border bg-white px-3.5 py-1.5 text-sm font-medium text-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                    {cat}
+                  </a>
+                ))}
+              </nav>
+            ) : null}
+            {groups.map(([cat, items]) => (
+              <section key={cat} id={anchor(cat)} className="mb-6 scroll-mt-16">
+                {groups.length > 1 ? <h3 className="mb-2 text-base font-bold">{cat}</h3> : null}
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {items.map((p) => (
+                    <li key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 dark:bg-zinc-900">
+                      <div className="relative aspect-square bg-zinc-100 dark:bg-zinc-800">
+                        {p.image_url ? (
+                          <Image src={p.image_url} alt={p.name} fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover" />
+                        ) : (
+                          <div className="flex h-full items-center justify-center">
+                            <Package className="size-10 text-zinc-300" aria-hidden />
+                          </div>
+                        )}
+                      </div>
+                      <div className="p-3">
+                        <p className="line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
+                        <p className="mt-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-300">{formatMoney(p.price_cents, "BND")}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </>
         ) : (
           <p className="rounded-2xl bg-white p-6 text-center text-sm text-zinc-500 ring-1 ring-black/5">Products are being added.</p>
         )}

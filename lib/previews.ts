@@ -9,6 +9,7 @@ export const PREVIEW_DAYS = 14;
 export type PreviewProduct = {
   id: string;
   name: string;
+  category: string | null;
   price_cents: number;
   description: string | null;
   image_url: string | null;
@@ -51,7 +52,7 @@ export async function getPreviewByCode(code: string) {
   if (!preview) return null;
   const { data: products } = await db
     .from("preview_products")
-    .select("id, name, price_cents, description, image_url, sort_order")
+    .select("id, name, category, price_cents, description, image_url, sort_order")
     .eq("preview_id", preview.id)
     .order("sort_order")
     .order("created_at");
@@ -61,12 +62,20 @@ export async function getPreviewByCode(code: string) {
 /**
  * Reads a pasted product list, one product per line:
  *   "Kuih Lapis 1 box - 8"   "Bingka Pandan: BND 10.50"   "Roti | $3"
+ * A line starting with "#" is a category for the products under it:
+ *   "# Kuih"
  * Returns the products found and the lines that had no price.
  */
 export function parseProductLines(text: string) {
-  const products: { name: string; price_cents: number }[] = [];
+  const products: { name: string; price_cents: number; category: string | null }[] = [];
   const skipped: string[] = [];
+  let category: string | null = null;
   for (const raw of text.split(/\r?\n/)) {
+    const heading = raw.trim().match(/^#+\s*(.*)$/);
+    if (heading) {
+      category = heading[1].trim().replace(/\s+/g, " ").slice(0, 60) || null;
+      continue;
+    }
     const line = raw.replace(/^[\s•*\-–—\d.)]+(?=\D)/, "").trim();
     if (!line) continue;
     const m = line.match(/^(.*?)[\s\-–—:|,=@]*(?:BND|B\$|\$)?\s*(\d{1,6}(?:\.\d{1,2})?)\s*(?:BND|dollars?)?\s*$/i);
@@ -75,7 +84,7 @@ export function parseProductLines(text: string) {
       skipped.push(raw.trim());
       continue;
     }
-    products.push({ name: name.slice(0, 120), price_cents: Math.round(Number(m[2]) * 100) });
+    products.push({ name: name.slice(0, 120), price_cents: Math.round(Number(m[2]) * 100), category });
   }
   return { products, skipped };
 }
@@ -118,11 +127,23 @@ export async function acceptPreview(code: string, storeId: string): Promise<numb
 
   const { data: items } = await db
     .from("preview_products")
-    .select("name, price_cents, description, image_url, sort_order")
+    .select("name, category, price_cents, description, image_url, sort_order")
     .eq("preview_id", claimed.id)
     .order("sort_order")
     .order("created_at");
   if (!items?.length) return 0;
+
+  // The preview's categories become the store's categories, in the same order.
+  const categoryNames = Array.from(new Set(items.map((p) => (p.category as string | null)?.trim()).filter((c): c is string => Boolean(c))));
+  const categoryId = new Map<string, string>();
+  if (categoryNames.length) {
+    const { data: cats, error: catErr } = await db
+      .from("categories")
+      .insert(categoryNames.map((name, i) => ({ store_id: storeId, name, sort_order: i + 1 })))
+      .select("id, name");
+    if (catErr) console.error("acceptPreview categories:", catErr.message);
+    for (const c of cats ?? []) categoryId.set(c.name as string, c.id as string);
+  }
 
   // Unique links within the new store: "kuih-lapis", "kuih-lapis-2", …
   const used = new Set<string>();
@@ -140,6 +161,7 @@ export async function acceptPreview(code: string, storeId: string): Promise<numb
       currency: "BND",
       sort_order: i + 1,
       is_active: true,
+      category_id: categoryId.get(((p.category as string | null) ?? "").trim()) ?? null,
     };
   });
   const { data: inserted, error } = await db.from("products").insert(rows).select("id, slug");
