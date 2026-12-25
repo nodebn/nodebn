@@ -245,7 +245,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     setDescription("");
     setPrice("");
     setStockQuantity("");
-    setCategoryId("");
+    setCategoryId("none");
     setSortOrder("");
     setIsActive(true);
     setBadgeText("");
@@ -421,6 +421,8 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
     console.time('total-save');
     setError(null);
     const normalizedSlug = slugify(slug);
+    // "No category" can arrive as "none" or as an empty value (stores with no categories yet).
+    const chosenCategory = categoryId && categoryId !== "none" ? categoryId : null;
     if (!normalizedSlug) {
       setError("Product slug is required.");
       return;
@@ -478,7 +480,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
           .from("products")
           .select("sort_order")
           .eq("store_id", storeId)
-          .filter("category_id", categoryId === "none" ? "is" : "eq", categoryId === "none" ? null : categoryId)
+          .filter("category_id", chosenCategory ? "eq" : "is", chosenCategory)
           .neq("sort_order", 0)
           .order("sort_order", { ascending: false })
           .limit(1)
@@ -514,7 +516,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
               badge_style: badgeStyle,
               enable_fulfilment_scheduling: enableFulfilmentScheduling,
               stock_quantity: productStockQuantity,
-              category_id: categoryId === "none" ? null : categoryId,
+              category_id: chosenCategory,
               sort_order: nextOrder,
               is_active: isActive,
             })
@@ -599,7 +601,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
             .from("products")
             .select("id, sort_order")
             .eq("store_id", storeId)
-            .filter("category_id", categoryId === "none" ? "is" : "eq", categoryId === "none" ? null : categoryId)
+            .filter("category_id", chosenCategory ? "eq" : "is", chosenCategory)
             .gte("sort_order", sortOrderValue)
             .neq("id", editingId);
           if (toShift) {
@@ -638,7 +640,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
             badge_text: badgeText.trim() || null,
             badge_style: badgeStyle,
             enable_fulfilment_scheduling: enableFulfilmentScheduling,
-            category_id: categoryId === "none" ? null : categoryId,
+            category_id: chosenCategory,
             sort_order: sortOrderValue,
             is_active: isActive,
             updated_at: new Date().toISOString(),
