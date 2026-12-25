@@ -14,7 +14,7 @@ export async function GET() {
   const db = getServerSupabase();
   const { data, error } = await db
     .from("store_previews")
-    .select("*, preview_products(id, name, price_cents, image_url, sort_order)")
+    .select("*, preview_products(id, name, category, price_cents, image_url, sort_order)")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: noStore });

@@ -6,7 +6,7 @@ import { Check, Copy, ExternalLink, ImagePlus, Loader2, Trash2 } from "lucide-re
 
 import { STORE_CATEGORIES } from "@/lib/store-categories";
 
-type Product = { id: string; name: string; price_cents: number; image_url: string | null; sort_order: number };
+type Product = { id: string; name: string; category: string | null; price_cents: number; image_url: string | null; sort_order: number };
 type Preview = {
   id: string;
   code: string;
@@ -20,6 +20,19 @@ type Preview = {
   accepted_at: string | null;
   preview_products: Product[];
 };
+
+/** Products grouped by category, in the order categories first appear. null = no categories at all. */
+function groupByCategory(products: Product[]): [string | null, Product[]][] {
+  if (!products.some((p) => p.category)) return [[null, products]];
+  const groups = new Map<string, Product[]>();
+  for (const p of products) {
+    const key = p.category ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const named = Array.from(groups.entries()).filter(([k]) => k !== "");
+  const none = groups.get("");
+  return none ? [...named, ["", none]] : named;
+}
 
 const money = (c: number) => `BND ${(c / 100).toFixed(2)}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -203,13 +216,15 @@ function PreviewCard({
     if (newName === null) return;
     const priceText = window.prompt("Price (BND)", (prod.price_cents / 100).toFixed(2));
     if (priceText === null) return;
+    const categoryText = window.prompt("Category (leave empty for none)", prod.category ?? "");
+    if (categoryText === null) return;
     const cents = Math.round(Number(priceText.replace(/[^\d.]/g, "")) * 100);
     if (!Number.isFinite(cents) || cents < 0) return setNote("Enter a valid price.");
     try {
       const { product } = await api<{ product: Product }>(`/api/admin/previews/${p.id}/products`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: prod.id, name: newName, price_cents: cents }),
+        body: JSON.stringify({ productId: prod.id, name: newName, price_cents: cents, category: categoryText }),
       });
       onChange((x) => ({ ...x, preview_products: x.preview_products.map((pp) => (pp.id === product.id ? product : pp)) }));
     } catch (e) {
@@ -316,11 +331,12 @@ function PreviewCard({
 
               <div>
                 <label htmlFor={`lines-${p.id}`} className="text-sm font-semibold">Add products (one per line, with a price)</label>
+                <p className="text-xs text-muted-foreground">Start a line with # for a category, e.g. <code># Kuih</code>. Products under it go into that category.</p>
                 <textarea
                   id={`lines-${p.id}`}
                   rows={5}
                   className="mt-1 w-full rounded-xl border p-3 text-base"
-                  placeholder={"Kuih Lapis 1 box - 8\nBingka Pandan 8x8 - 10\nRoti Kaya - 2.50"}
+                  placeholder={"# Kuih\nKuih Lapis 1 box - 8\nBingka Pandan 8x8 - 10\n# Drinks\nTeh Tarik - 1.50"}
                   value={lines}
                   onChange={(e) => setLines(e.target.value)}
                 />
@@ -335,7 +351,11 @@ function PreviewCard({
 
           {p.preview_products.length ? (
             <ul className="divide-y rounded-xl border">
-              {p.preview_products.map((prod) => (
+              {groupByCategory(p.preview_products).flatMap(([cat, prods]) => [
+                cat !== null ? (
+                  <li key={`cat-${cat}`} className="bg-zinc-50 px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide text-zinc-500">{cat || "No category"}</li>
+                ) : null,
+                ...prods.map((prod) => (
                 <li key={prod.id} className="flex items-center gap-3 p-2.5">
                   <label className={`relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 ${editable ? "cursor-pointer" : ""}`} title={editable ? "Add or change photo" : undefined}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -354,7 +374,8 @@ function PreviewCard({
                     </button>
                   ) : null}
                 </li>
-              ))}
+              )),
+              ])}
             </ul>
           ) : null}
         </div>
