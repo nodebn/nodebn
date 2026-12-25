@@ -75,6 +75,9 @@ export default async function PreviewPage({ params }: { params: { code: string }
         {products.length ? (
           <PreviewProducts
             storeName={preview.name}
+            code={preview.code}
+            delivery={preview.delivery_options ?? []}
+            banks={preview.banks ?? []}
             groups={groups.map(([cat, items]) => ({
               name: cat,
               anchor: anchor(cat),

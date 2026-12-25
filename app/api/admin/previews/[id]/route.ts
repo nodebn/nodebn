@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser } from "@/lib/admin";
 import { getServerSupabase } from "@/lib/supabase/public";
 import { STORE_CATEGORIES } from "@/lib/store-categories";
-import { PREVIEW_DAYS, deletePreviewFiles } from "@/lib/previews";
+import { PREVIEW_DAYS, cleanDeliveryOptions, deletePreviewFiles } from "@/lib/previews";
+import { BRUNEI_BANKS } from "@/lib/banks";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -31,6 +32,17 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     update.expires_at = new Date(from + PREVIEW_DAYS * 86400000).toISOString();
   }
   if (body?.removeLogo) update.logo_url = null;
+  if ("delivery_options" in (body ?? {})) {
+    const delivery = cleanDeliveryOptions(body.delivery_options);
+    if (!delivery) return NextResponse.json({ error: "Check the delivery options: each needs a name, and fees must be 0 to 1000." }, { status: 400, headers: noStore });
+    update.delivery_options = delivery;
+  }
+  if ("banks" in (body ?? {})) {
+    if (!Array.isArray(body.banks) || body.banks.some((b: unknown) => typeof b !== "string" || !BRUNEI_BANKS.includes(b))) {
+      return NextResponse.json({ error: "Unknown bank" }, { status: 400, headers: noStore });
+    }
+    update.banks = BRUNEI_BANKS.filter((b) => body.banks.includes(b));
+  }
   if (!Object.keys(update).length) return NextResponse.json({ error: "Nothing to change" }, { status: 400, headers: noStore });
   const { data, error } = await db.from("store_previews").update(update).eq("id", params.id).select("*").single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: noStore });

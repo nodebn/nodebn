@@ -16,6 +16,32 @@ export type PreviewProduct = {
   sort_order: number;
 };
 
+/** A delivery option shown at a preview's checkout (and copied to the store when kept). */
+export type PreviewDelivery = { kind: "store" | "pickup" | "delivery" | "online"; name: string; description: string; fee_cents: number };
+
+export const DELIVERY_KINDS: { kind: PreviewDelivery["kind"]; name: string; description: string }[] = [
+  { kind: "store", name: "Pickup in store", description: "Collect from the shop" },
+  { kind: "pickup", name: "Pickup", description: "Collect from the seller" },
+  { kind: "delivery", name: "Delivery", description: "Delivered to you" },
+  { kind: "online", name: "Online delivery", description: "Sent to you online" },
+];
+
+/** Cleans delivery options sent by the admin form. Returns null if invalid. */
+export function cleanDeliveryOptions(input: unknown): PreviewDelivery[] | null {
+  if (!Array.isArray(input) || input.length > 6) return null;
+  const out: PreviewDelivery[] = [];
+  for (const raw of input) {
+    const o = (raw ?? {}) as Record<string, unknown>;
+    const kind = DELIVERY_KINDS.find((k) => k.kind === o.kind)?.kind;
+    const name = typeof o.name === "string" ? o.name.trim().replace(/\s+/g, " ").slice(0, 120) : "";
+    const description = typeof o.description === "string" ? o.description.trim().replace(/\s+/g, " ").slice(0, 160) : "";
+    const fee = Number(o.fee_cents ?? 0);
+    if (!kind || !name || !Number.isInteger(fee) || fee < 0 || fee > 100000) return null;
+    out.push({ kind, name, description, fee_cents: kind === "delivery" ? fee : 0 });
+  }
+  return out;
+}
+
 export type StorePreview = {
   id: string;
   code: string;
@@ -28,6 +54,8 @@ export type StorePreview = {
   last_viewed_at: string | null;
   accepted_at: string | null;
   accepted_store_id: string | null;
+  delivery_options: PreviewDelivery[];
+  banks: string[];
 };
 
 /** "Kuih Mama" → "kuih-mama-8f3k2": readable, but impossible to guess. */
@@ -116,9 +144,18 @@ export async function acceptPreview(code: string, storeId: string): Promise<numb
     .eq("code", code)
     .is("accepted_at", null)
     .gt("expires_at", new Date().toISOString())
-    .select("id, name, logo_url, category")
+    .select("id, name, logo_url, category, delivery_options")
     .maybeSingle();
   if (!claimed) return null;
+
+  // Delivery options carry over (bank accounts can't: the seller adds their own).
+  const delivery = cleanDeliveryOptions(claimed.delivery_options) ?? [];
+  if (delivery.length) {
+    const { error: svcErr } = await db
+      .from("services")
+      .insert(delivery.map((d) => ({ store_id: storeId, name: d.name, description: d.description || null, fee_cents: d.fee_cents, is_active: true })));
+    if (svcErr) console.error("acceptPreview delivery:", svcErr.message);
+  }
 
   const storeUpdate: Record<string, unknown> = {};
   if (claimed.logo_url) storeUpdate.logo_url = claimed.logo_url;
