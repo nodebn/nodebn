@@ -353,6 +353,7 @@ function PaymentStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
 }
 
 const SERVICE_CHOICES = [
+  { id: "store", name: "Pickup in store", note: "Customers collect at your shop", shopperNote: "Collect from the shop", fee: false, place: false },
   { id: "pickup", name: "Pickup", note: "Customers collect from you", shopperNote: "Collect from the seller", fee: false, place: true },
   { id: "delivery", name: "Delivery", note: "You deliver to the customer", shopperNote: "Delivered to you", fee: true, place: false },
   { id: "online", name: "Online delivery", note: "Sent online, e.g. top-up codes", shopperNote: "Sent to you online", fee: false, place: false },
@@ -363,6 +364,7 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
   const [chosen, setChosen] = useState<string[]>([]);
   const [fee, setFee] = useState("");
   const [place, setPlace] = useState("");
+  const [shopInfo, setShopInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -381,7 +383,7 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
         store_id: store.id,
         name: c.id === "pickup" && place.trim() ? `Pickup @ ${place.trim().replace(/\s+/g, " ").slice(0, 120)}` : c.name,
         // Shoppers see this at checkout, so it is written for them.
-        description: c.shopperNote,
+        description: c.id === "store" && shopInfo.trim() ? shopInfo.trim().replace(/\s+/g, " ").slice(0, 160) : c.shopperNote,
         fee_cents: c.id === "delivery" ? feeCents : 0,
         is_active: true,
       }));
@@ -421,6 +423,12 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
         ))}
       </div>
 
+      {chosen.includes("store") && (
+        <div className="mt-3">
+          <Label htmlFor="shop-info">Shop address &amp; hours <span className="font-normal text-muted-foreground">(optional)</span></Label>
+          <Input id="shop-info" value={shopInfo} onChange={(e) => setShopInfo(e.target.value)} className="mt-1 text-base" placeholder="e.g. Unit 12, Kiulap Plaza · 10am–6pm" maxLength={160} />
+        </div>
+      )}
       {chosen.includes("pickup") && (
         <div className="mt-3">
           <Label htmlFor="pickup-place">Pickup place <span className="font-normal text-muted-foreground">(optional)</span></Label>

@@ -5,6 +5,7 @@ import imageCompression from "browser-image-compression";
 import { Check, Copy, ExternalLink, ImagePlus, Loader2, Trash2 } from "lucide-react";
 
 import { STORE_CATEGORIES } from "@/lib/store-categories";
+import { BRUNEI_BANKS } from "@/lib/banks";
 
 type Product = { id: string; name: string; category: string | null; price_cents: number; image_url: string | null; sort_order: number };
 type Preview = {
@@ -18,8 +19,18 @@ type Preview = {
   views: number;
   last_viewed_at: string | null;
   accepted_at: string | null;
+  delivery_options: Delivery[];
+  banks: string[];
   preview_products: Product[];
 };
+type Delivery = { kind: "store" | "pickup" | "delivery" | "online"; name: string; description: string; fee_cents: number };
+
+const DELIVERY_KINDS: { kind: Delivery["kind"]; name: string; description: string; hint: string }[] = [
+  { kind: "store", name: "Pickup in store", description: "", hint: "Shop address, opening hours" },
+  { kind: "pickup", name: "Pickup", description: "Collect from the seller", hint: "e.g. Kiulap, Gadong" },
+  { kind: "delivery", name: "Delivery", description: "Delivered to you", hint: "e.g. Brunei-Muara only" },
+  { kind: "online", name: "Online delivery", description: "Sent to you online", hint: "e.g. codes sent on WhatsApp" },
+];
 
 /** Products grouped by category, in the order categories first appear. null = no categories at all. */
 function groupByCategory(products: Product[]): [string | null, Product[]][] {
@@ -347,6 +358,8 @@ function PreviewCard({
             </>
           ) : null}
 
+          {editable ? <CheckoutEditor preview={p} onSaved={(d, banks) => onChange((x) => ({ ...x, delivery_options: d, banks }))} /> : null}
+
           {note ? <p role="status" className="text-sm text-zinc-700">{note}</p> : null}
 
           {p.preview_products.length ? (
@@ -381,5 +394,116 @@ function PreviewCard({
         </div>
       ) : null}
     </li>
+  );
+}
+
+const BANK_LABEL: Record<string, string> = {
+  "Bank Islam Brunei Darussalam": "BIBD",
+  "BIBD VCARD": "BIBD VCard",
+  "Baiduri Bank": "Baiduri",
+  TAIB: "TAIB",
+  "Standard Chartered Brunei": "Standard Chartered",
+  "Cash Upon Delivery": "Cash on delivery",
+};
+
+/** Delivery options and banks shown at the preview's checkout. */
+function CheckoutEditor({ preview, onSaved }: { preview: Preview; onSaved: (d: Delivery[], banks: string[]) => void }) {
+  const [delivery, setDelivery] = useState<Delivery[]>(preview.delivery_options ?? []);
+  const [banks, setBanks] = useState<string[]>(preview.banks ?? []);
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const add = (kind: Delivery["kind"]) => {
+    const k = DELIVERY_KINDS.find((x) => x.kind === kind)!;
+    setDelivery((d) => [...d, { kind, name: k.name, description: k.description, fee_cents: 0 }]);
+    setState("idle");
+  };
+  const set = (i: number, patch: Partial<Delivery>) => {
+    setDelivery((d) => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+    setState("idle");
+  };
+  const save = async () => {
+    setState("saving");
+    setMsg(null);
+    try {
+      const { preview: saved } = await api<{ preview: Preview }>(`/api/admin/previews/${preview.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delivery_options: delivery, banks }),
+      });
+      onSaved(saved.delivery_options, saved.banks);
+      setState("saved");
+    } catch (e) {
+      setMsg((e as Error).message);
+      setState("idle");
+    }
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border p-3">
+      <div>
+        <p className="text-sm font-semibold">Delivery options at checkout</p>
+        <p className="text-xs text-muted-foreground">These carry over to the seller&apos;s store when they keep it.</p>
+        <ul className="mt-2 space-y-2">
+          {delivery.map((d, i) => {
+            const hint = DELIVERY_KINDS.find((k) => k.kind === d.kind)?.hint;
+            return (
+              <li key={i} className="space-y-1.5 rounded-lg bg-zinc-50 p-2">
+                <div className="flex gap-2">
+                  <input aria-label="Option name" className="h-9 min-w-0 flex-1 rounded-lg border px-2 text-base" value={d.name} maxLength={120} onChange={(e) => set(i, { name: e.target.value })} />
+                  {d.kind === "delivery" ? (
+                    <input
+                      aria-label="Delivery fee (BND)"
+                      inputMode="decimal"
+                      className="h-9 w-20 rounded-lg border px-2 text-base"
+                      placeholder="Fee"
+                      defaultValue={d.fee_cents ? (d.fee_cents / 100).toFixed(2) : ""}
+                      onChange={(e) => set(i, { fee_cents: Math.max(0, Math.round(Number(e.target.value.replace(/[^\d.]/g, "") || 0) * 100)) })}
+                    />
+                  ) : null}
+                  <button type="button" aria-label={`Remove ${d.name}`} onClick={() => { setDelivery((x) => x.filter((_, j) => j !== i)); setState("idle"); }} className="px-1 text-zinc-400 hover:text-red-600">
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+                <input aria-label="Description" className="h-9 w-full rounded-lg border px-2 text-base" placeholder={hint} value={d.description} maxLength={160} onChange={(e) => set(i, { description: e.target.value })} />
+              </li>
+            );
+          })}
+        </ul>
+        {delivery.length < 6 ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {DELIVERY_KINDS.map((k) => (
+              <button key={k.kind} type="button" onClick={() => add(k.kind)} className="h-8 rounded-full border px-3 text-xs font-semibold">+ {k.name}</button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div>
+        <p className="text-sm font-semibold">Payment at checkout</p>
+        <p className="text-xs text-muted-foreground">Shown as examples only. No account numbers are shown on previews.</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {BRUNEI_BANKS.map((b) => {
+            const on = banks.includes(b);
+            return (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={on}
+                onClick={() => { setBanks((x) => (on ? x.filter((y) => y !== b) : [...x, b])); setState("idle"); }}
+                className={`h-8 rounded-full border px-3 text-xs font-semibold ${on ? "border-zinc-900 bg-zinc-900 text-white" : ""}`}
+              >
+                {on ? "✓ " : ""}{BANK_LABEL[b] ?? b}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => void save()} disabled={state === "saving"} className="h-9 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white disabled:opacity-50">
+          {state === "saving" ? "Saving…" : state === "saved" ? "Saved ✓" : "Save checkout"}
+        </button>
+        {msg ? <span role="alert" className="text-sm text-red-600">{msg}</span> : null}
+      </div>
+    </div>
   );
 }
