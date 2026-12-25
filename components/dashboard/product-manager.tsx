@@ -114,6 +114,19 @@ function normalizeProduct(row: Record<string, unknown>): DashboardProduct {
   };
 }
 
+/** Plain-language message for a failed save (database errors aren't Error objects). */
+function saveErrorMessage(err: unknown): string {
+  const e = (err ?? {}) as { message?: string; code?: string };
+  const msg = typeof e.message === "string" ? e.message : "";
+  if (e.code === "23505" || /duplicate key/i.test(msg)) {
+    return "Another product already uses this name/link. Change the name a little (for example, add the size).";
+  }
+  if (/row-level security|permission denied/i.test(msg)) return "You're signed out or don't have access. Please sign in again.";
+  if (/fetch|network|Load failed/i.test(msg)) return "Couldn't connect. Check your internet and try again.";
+  if (/payload too large|exceeded the maximum|too large/i.test(msg)) return "That photo is too large. Try a smaller photo.";
+  return msg || "Something went wrong. Please try again.";
+}
+
 export async function uploadNewImages(
   supabase: ReturnType<typeof createBrowserSupabaseClient>,
   storeId: string,
@@ -465,11 +478,11 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
           .from("products")
           .select("sort_order")
           .eq("store_id", storeId)
-          .eq("category_id", categoryId === "none" ? null : categoryId)
+          .filter("category_id", categoryId === "none" ? "is" : "eq", categoryId === "none" ? null : categoryId)
           .neq("sort_order", 0)
           .order("sort_order", { ascending: false })
           .limit(1)
-          .single();
+          .maybeSingle();
 
         const nextOrder = maxOrder ? maxOrder.sort_order + 1 : 1;
 
@@ -485,29 +498,37 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
         }
 
         console.time('insert-product');
-        const { data: inserted, error: insErr } = await supabase
-          .from("products")
-          .insert({
-            store_id: storeId,
-            name: name.trim(),
-            slug: normalizedSlug,
-            description: description.trim() || null,
-            price_cents: priceCents ?? 0,
-            currency: "BND",
-            badge_text: badgeText.trim() || null,
-            badge_style: badgeStyle,
-            enable_fulfilment_scheduling: enableFulfilmentScheduling,
-            stock_quantity: productStockQuantity,
-            category_id: categoryId === "none" ? null : categoryId,
-            sort_order: nextOrder,
-            is_active: isActive,
-          })
-          .select()
-          .single();
+        // Product links must be unique in a store: add -2, -3… if the name repeats.
+        let inserted: { id: string } | null = null;
+        for (let n = 1; n <= 20 && !inserted; n++) {
+          const { data, error: insErr } = await supabase
+            .from("products")
+            .insert({
+              store_id: storeId,
+              name: name.trim(),
+              slug: n === 1 ? normalizedSlug : `${normalizedSlug}-${n}`,
+              description: description.trim() || null,
+              price_cents: priceCents ?? 0,
+              currency: "BND",
+              badge_text: badgeText.trim() || null,
+              badge_style: badgeStyle,
+              enable_fulfilment_scheduling: enableFulfilmentScheduling,
+              stock_quantity: productStockQuantity,
+              category_id: categoryId === "none" ? null : categoryId,
+              sort_order: nextOrder,
+              is_active: isActive,
+            })
+            .select("id")
+            .single();
+          if (insErr && insErr.code !== "23505") throw insErr;
+          if (data) inserted = { id: data.id as string };
+        }
         console.timeEnd('insert-product');
+        if (!inserted) throw new Error("Couldn't save this product. Try a slightly different name.");
 
-        if (insErr) throw insErr;
-        if (!inserted) throw new Error("No product returned");
+        // The product exists from here on. If a photo or option fails, switch the
+        // form to editing it, so trying again doesn't create a second copy.
+        try {
 
         if (files.length) {
           console.time('upload-images');
@@ -555,6 +576,20 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
         const row = normalizeProduct(full as Record<string, unknown>);
         setProducts((prev) => [row, ...prev]);
         console.timeEnd('fetch-full-product');
+        } catch (afterErr) {
+          const { data: partial } = await supabase
+            .from("products")
+            .select("*, badge_text, badge_style, enable_fulfilment_scheduling, product_images ( id, url, sort_order ), product_variants ( id, product_id, name, price_cents, is_active )")
+            .eq("id", inserted.id)
+            .maybeSingle();
+          if (partial) {
+            const row = normalizeProduct(partial as Record<string, unknown>);
+            setProducts((prev) => [row, ...prev.filter((p) => p.id !== row.id)]);
+          }
+          setEditingId(inserted.id);
+          setError(`The product was saved, but not everything: ${saveErrorMessage(afterErr)} Press Save to try again.`);
+          return;
+        }
       } else {
         const sortOrderValue = parseInt(sortOrder) || 0;
         if (sortOrderValue !== 0) {
@@ -564,7 +599,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
             .from("products")
             .select("id, sort_order")
             .eq("store_id", storeId)
-            .eq("category_id", categoryId === "none" ? null : categoryId)
+            .filter("category_id", categoryId === "none" ? "is" : "eq", categoryId === "none" ? null : categoryId)
             .gte("sort_order", sortOrderValue)
             .neq("id", editingId);
           if (toShift) {
@@ -682,8 +717,7 @@ const ProductManager = memo(function ProductManager({ storeId, storeSlug, plan, 
       console.timeEnd('total-save');
     } catch (err: unknown) {
       console.log('Save error:', err);
-      const msg = err instanceof Error ? err.message : "Something went wrong.";
-      setError(msg);
+      setError(saveErrorMessage(err));
     } finally {
       setLoading(false);
     }
