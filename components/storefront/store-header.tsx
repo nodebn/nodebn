@@ -18,9 +18,9 @@ export type StoreBranding = {
   logo_url: string | null;
 };
 
-type StoreHeaderProps = StoreBranding & { highlights?: StoreHighlights; cover?: string | null; verified?: boolean; trust?: StoreTrust };
+type StoreHeaderProps = StoreBranding & { highlights?: StoreHighlights; cover?: string | null; verified?: boolean; trust?: StoreTrust; /** Off for private previews. */ shareable?: boolean };
 
-export function StoreHeader({ name, description, logo_url, highlights, cover, verified = false, trust }: StoreHeaderProps) {
+export function StoreHeader({ name, description, logo_url, highlights, cover, verified = false, trust, shareable = true }: StoreHeaderProps) {
   const customers = trust ? customersLabel(trust.customers) : null;
   const [copied, setCopied] = useState(false);
 
@@ -68,6 +68,7 @@ export function StoreHeader({ name, description, logo_url, highlights, cover, ve
         </div>
       ) : null}
       <div className={cn("relative mx-auto max-w-6xl px-4 pb-3.5 sm:px-6 sm:pb-5", cover ? "pt-0" : "pt-4 sm:pt-6")}>
+        {shareable ? (
         <button
           type="button"
           onClick={() => void handleShare()}
@@ -81,6 +82,7 @@ export function StoreHeader({ name, description, logo_url, highlights, cover, ve
         >
           {copied ? <Check className="size-[18px] text-emerald-600" aria-hidden /> : <Share2 className="size-[18px]" aria-hidden />}
         </button>
+        ) : null}
         <div className={cn("flex gap-3 sm:gap-4", cover ? "flex-col" : "items-center pr-12")}>
           <div
             className={cn(

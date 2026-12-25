@@ -4,6 +4,7 @@ import { getServerSupabase } from "@/lib/supabase/public";
 import { sendPushToUser } from "@/lib/push";
 import { formatPlanDate, getPlan } from "@/lib/plans";
 import { refreshStorePages } from "@/lib/refresh-store";
+import { deletePreviewFiles } from "@/lib/previews";
 
 /**
  * Daily plan check (Vercel Cron, see vercel.json):
@@ -152,7 +153,9 @@ export async function GET(request: NextRequest) {
   }
 
   const missingService = await remindMissingServices();
-  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done, missingService });
+  const previewsRemoved = await removeExpiredPreviews();
+
+  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done, missingService, previewsRemoved });
 }
 
 /**
@@ -190,4 +193,26 @@ async function remindMissingServices() {
     sent++;
   }
   return sent;
+}
+
+/** Deletes preview stores that ended without being accepted, with their photos. */
+async function removeExpiredPreviews() {
+  const db = getServerSupabase();
+  const { data } = await db
+    .from("store_previews")
+    .select("id")
+    .is("accepted_at", null)
+    .lt("expires_at", new Date().toISOString())
+    .limit(100);
+  let removed = 0;
+  for (const p of data ?? []) {
+    try {
+      await deletePreviewFiles(p.id as string);
+      await db.from("store_previews").delete().eq("id", p.id);
+      removed++;
+    } catch (e) {
+      console.error("remove preview:", e);
+    }
+  }
+  return removed;
 }
