@@ -13,11 +13,11 @@ import { slugFromName } from "@/lib/slug-from-name";
  * and store are created together and the seller goes straight to the setup
  * guide; the email is verified afterwards from the link we send.
  */
-export function SellerRegistrationForm() {
+export function SellerRegistrationForm({ preview }: { preview?: { code: string; name: string; products: number } } = {}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [storeName, setStoreName] = useState("");
+  const [storeName, setStoreName] = useState(preview?.name ?? "");
   const [whatsapp, setWhatsapp] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export function SellerRegistrationForm() {
       const res = await fetch("/api/seller-register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password, storeName: storeName.trim(), whatsappNumber: "+673" + whatsapp.replace(/\D/g, "") }),
+        body: JSON.stringify({ email: email.trim(), password, storeName: storeName.trim(), whatsappNumber: "+673" + whatsapp.replace(/\D/g, ""), previewCode: preview?.code }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -73,12 +73,27 @@ export function SellerRegistrationForm() {
 
         <div className="mt-10">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-bold">🇧🇳 Free to start · 14-day Pro trial</span>
-          <h1 className="mt-4 text-[34px] font-black leading-[1.05] tracking-tight">
-            Create your store
-            <br />
-            <span className="bg-gradient-to-r from-[#bbf7d0] to-[#25D366] bg-clip-text text-transparent">in under a minute.</span>
-          </h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-white/70">Then a short guide helps you add your bank, delivery and first product.</p>
+          {preview ? (
+            <>
+              <h1 className="mt-4 text-[34px] font-black leading-[1.05] tracking-tight">
+                Keep your store
+                <br />
+                <span className="bg-gradient-to-r from-[#bbf7d0] to-[#25D366] bg-clip-text text-transparent">{preview.name}</span>
+              </h1>
+              <p className="mt-3 text-[15px] leading-relaxed text-white/70">
+                Your {preview.products} product{preview.products === 1 ? "" : "s"} are ready. Add your WhatsApp and email, then a short guide helps you add your bank and delivery.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="mt-4 text-[34px] font-black leading-[1.05] tracking-tight">
+                Create your store
+                <br />
+                <span className="bg-gradient-to-r from-[#bbf7d0] to-[#25D366] bg-clip-text text-transparent">in under a minute.</span>
+              </h1>
+              <p className="mt-3 text-[15px] leading-relaxed text-white/70">Then a short guide helps you add your bank, delivery and first product.</p>
+            </>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
@@ -156,7 +171,7 @@ export function SellerRegistrationForm() {
                 <Loader2 className="size-5 animate-spin" /> Creating your store…
               </>
             ) : (
-              "Create my store →"
+              preview ? "Keep my store →" : "Create my store →"
             )}
           </button>
           <p className="text-center text-xs leading-relaxed text-white/45">

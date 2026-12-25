@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createStoreForOwner } from '@/lib/new-store';
+import { acceptPreview, getPreviewByCode, previewState } from '@/lib/previews';
+import { sendPushToAdmins } from '@/lib/push';
 import { sendVerificationEmail } from '@/lib/seller-verification-email';
 import { getServerSupabase } from '@/lib/supabase/public';
 import { randomBytes } from 'crypto';
@@ -14,6 +16,8 @@ interface SellerRegistrationRequest {
   password: string;
   storeName: string;
   whatsappNumber?: string;
+  /** Set when taking over a NodeBN preview store. */
+  previewCode?: string;
 }
 
 async function sendAdminNotification(email: string, storeName: string, whatsappNumber?: string) {
@@ -179,6 +183,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Too many sign-ups from this network. Please try again in a few minutes.' }, { status: 429 });
     }
 
+    // Taking over a preview store? It must still be open.
+    const previewCode = typeof body?.previewCode === 'string' ? body.previewCode : null;
+    if (previewCode) {
+      const found = await getPreviewByCode(previewCode);
+      if (!found || previewState(found.preview) !== 'open') {
+        return NextResponse.json({ error: 'This preview has ended. You can still create a store from the sign-up page.' }, { status: 410 });
+      }
+    }
+
     const admin = getServerSupabase();
 
     // The account can sign in now; nodebn_email_verified tracks the email link.
@@ -203,6 +216,22 @@ export async function POST(request: NextRequest) {
       // Don't leave an account without a store behind.
       await admin.auth.admin.deleteUser(userId).catch(() => {});
       return NextResponse.json({ error: 'Could not create your store. Please try again.' }, { status: 500 });
+    }
+
+    if (previewCode) {
+      const { data: storeRow } = await admin.from('stores').select('id').eq('owner_id', userId).maybeSingle();
+      if (storeRow?.id) {
+        const copied = await acceptPreview(previewCode, storeRow.id as string);
+        if (copied !== null) {
+          await sendPushToAdmins({
+            title: `🎉 Preview accepted: ${storeName}`.slice(0, 80),
+            body: `${copied} products moved to their new store.`,
+            url: '/admin',
+            tag: `preview-${slug}`.slice(0, 32),
+            icon: '/icons/admin-192.png',
+          }).catch(() => 0);
+        }
+      }
     }
 
     // Verification link (best effort: the seller is in either way).
