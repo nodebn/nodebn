@@ -353,9 +353,9 @@ function PaymentStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
 }
 
 const SERVICE_CHOICES = [
-  { id: "pickup", name: "Pickup", note: "Customers collect from you", fee: false, place: true },
-  { id: "delivery", name: "Delivery", note: "You deliver to the customer", fee: true, place: false },
-  { id: "online", name: "Online delivery", note: "Sent online, e.g. top-up codes", fee: false, place: false },
+  { id: "pickup", name: "Pickup", note: "Customers collect from you", shopperNote: "Collect from the seller", fee: false, place: true },
+  { id: "delivery", name: "Delivery", note: "You deliver to the customer", shopperNote: "Delivered to you", fee: true, place: false },
+  { id: "online", name: "Online delivery", note: "Sent online, e.g. top-up codes", shopperNote: "Sent to you online", fee: false, place: false },
 ] as const;
 
 function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => void; onSkip: () => void }) {
@@ -380,7 +380,8 @@ function ServiceStep({ store, onSaved, onSkip }: { store: Store; onSaved: () => 
       const rows = SERVICE_CHOICES.filter((c) => chosen.includes(c.id)).map((c) => ({
         store_id: store.id,
         name: c.id === "pickup" && place.trim() ? `Pickup @ ${place.trim().slice(0, 40)}` : c.name,
-        description: c.note,
+        // Shoppers see this at checkout, so it is written for them.
+        description: c.shopperNote,
         fee_cents: c.id === "delivery" ? feeCents : 0,
         is_active: true,
       }));
