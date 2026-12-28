@@ -22,6 +22,7 @@ import { storeAppMetadata } from "@/lib/store-icons";
 import { QuietRefresh } from "@/components/storefront/quiet-refresh";
 import { showsBranding, showsVerifiedTick } from "@/lib/plans";
 import { getStorePlan, storeTitle } from "@/lib/store-plan";
+import { storeHasPocket } from "@/lib/pocket-pay";
 
 type PageProps = {
   params: { slug: string; category: string };
@@ -239,6 +240,8 @@ export default async function CategoryPage({ params }: PageProps) {
 
   const fulfilmentPromise = getStoreFulfilment(store.id);
   // Load independent data at the same time; products need the categories first.
+  // Online payment (Pocket Pay): only stores NodeBN has switched it on for.
+  const onlinePayment = await storeHasPocket(store.id).catch(() => false);
   const [subscription, counts, categoryRows] = await Promise.all([
     store.owner_id ? getSubscriptionForUser(store.owner_id) : Promise.resolve({ plan: 'free', status: 'active' }),
     getStoreCounts(store.id),
@@ -286,6 +289,7 @@ export default async function CategoryPage({ params }: PageProps) {
               subscription={subscription}
               fulfilment={fulfilment}
               initialCounts={counts}
+              onlinePayment={onlinePayment}
             />
           </aside>
         </div>

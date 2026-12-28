@@ -5,6 +5,7 @@ import { sendPushToUser } from "@/lib/push";
 import { formatPlanDate, getPlan } from "@/lib/plans";
 import { refreshStorePages } from "@/lib/refresh-store";
 import { deletePreviewFiles } from "@/lib/previews";
+import { sweepPocketPayments } from "@/lib/online-payments";
 
 /**
  * Daily plan check (Vercel Cron, see vercel.json):
@@ -154,8 +155,9 @@ export async function GET(request: NextRequest) {
 
   const missingService = await remindMissingServices();
   const previewsRemoved = await removeExpiredPreviews();
+  const onlinePaymentsClosed = await sweepPocketPayments().catch(() => 0);
 
-  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done, missingService, previewsRemoved });
+  return NextResponse.json({ ok: true, checked: subs?.length ?? 0, ...done, missingService, previewsRemoved, onlinePaymentsClosed });
 }
 
 /**

@@ -5,6 +5,7 @@ import { getServerSupabase } from "@/lib/supabase/public";
 import { AdminSellers, type SellerRow } from "@/components/admin/admin-sellers";
 import { AdminBar } from "@/components/admin/admin-bar";
 import { AdminPreviews } from "@/components/admin/admin-previews";
+import { AdminPayments } from "@/components/admin/admin-payments";
 
 // Installable as its own "NodeBN Admin" app. The manifest holds no data:
 // sellers are only loaded below, after the admin check, on every request.
@@ -48,6 +49,7 @@ export default async function AdminPage() {
         })}
       />
       <AdminPreviews />
+      <AdminPayments />
     </div>
   );
 }

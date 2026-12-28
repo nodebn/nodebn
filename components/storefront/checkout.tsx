@@ -7,7 +7,7 @@ import { saveLastOrder } from "@/lib/last-order";
 import { memo, useEffect, useMemo, useState } from "react";
 import Image from 'next/image';
 import { ErrorBoundary } from "@/components/ui/error-boundary";
-import { Minus, Plus, Trash2, Tag, X } from "lucide-react";
+import { CreditCard, Minus, Plus, Trash2, Tag, X } from "lucide-react";
 
 // Simplified checkout - no mobile-specific debugging needed
 
@@ -35,6 +35,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/storefront/toast";
 import { CashIcon, DeliveryIcon } from "@/components/storefront/delivery-icon";
+import { POCKET_PAYMENT_ID, POCKET_PAY_LABEL } from "@/lib/pocket-constants";
 
 const BANK_LOGOS: Record<string, string> = {
   'Baiduri Bank': '/images/banks/baiduri.svg',
@@ -203,6 +204,8 @@ type CheckoutProps = {
   sellerWhatsappNumber: string | null;
   subscription: { plan: string; status: string };
   initialCounts: { products: number; services: number; promos: number; categories: number; payments: number };
+  /** Online payment (Pocket Pay) switched on for this store by NodeBN. */
+  onlinePayment?: boolean;
   /** The seller's order dates and times for scheduled products. */
   fulfilment?: FulfilmentSettings;
 };
@@ -481,6 +484,17 @@ const PaymentCard = memo(function PaymentCard({
         <div role="radiogroup" aria-label="Payment method" className="space-y-2">
           {payments.map((payment) => {
             const cod = payment.bank_name === "Cash Upon Delivery";
+            if (payment.id === POCKET_PAYMENT_ID) {
+              return (
+                <ChoiceRow key={payment.id} on={selectedPayment === payment.id} onClick={() => setSelectedPayment(payment.id)}>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300"><CreditCard className="size-[18px]" aria-hidden /></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">Pay online</span>
+                    <span className="block truncate text-xs text-zinc-500">Card or Pocket QR · {POCKET_PAY_LABEL}</span>
+                  </span>
+                </ChoiceRow>
+              );
+            }
             return (
               <ChoiceRow key={payment.id} on={selectedPayment === payment.id} onClick={() => setSelectedPayment(payment.id)}>
                 {cod ? (
@@ -505,7 +519,9 @@ const PaymentCard = memo(function PaymentCard({
       )}
       {chosen ? (
         <p className="mt-3 rounded-xl bg-zinc-50 px-3 py-2.5 text-xs leading-relaxed text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-          {chosen.bank_name === "Cash Upon Delivery"
+          {chosen.id === POCKET_PAYMENT_ID
+            ? "After placing your order you'll go to a secure Pocket Pay page to pay by card or Pocket QR. You'll come back here when it's done."
+            : chosen.bank_name === "Cash Upon Delivery"
             ? "After placing your order, send it on WhatsApp and arrange delivery with the store. Pay cash when you receive it."
             : "After placing your order you'll see the account details with copy buttons. Transfer, then send the order and your receipt on WhatsApp."}
         </p>
@@ -521,6 +537,7 @@ const CheckoutInner = memo(function Checkout({
   subscription: serverSubscription,
   fulfilment: schedule = EMPTY_SETTINGS,
   initialCounts,
+  onlinePayment = false,
 }: CheckoutProps) {
   // Add error state for better error handling
   const [checkoutError] = useState<string | null>(null);
@@ -591,7 +608,9 @@ const CheckoutInner = memo(function Checkout({
         .eq("store_id", storeId)
         .eq("is_active", true);
       // Pocket and Visa/Mastercard are no longer offered; hide any old entries.
-      setPayments((data || []).filter((p) => !RETIRED_PAYMENT_METHODS.includes(p.bank_name)));
+      const banks = (data || []).filter((p) => !RETIRED_PAYMENT_METHODS.includes(p.bank_name));
+      // Online payment is offered first when the store has it.
+      setPayments(onlinePayment ? [{ id: POCKET_PAYMENT_ID, bank_name: POCKET_PAY_LABEL, account_number: "", account_holder: "" }, ...banks] : banks);
     };
     fetchServices();
     fetchPayments();
@@ -623,7 +642,7 @@ const CheckoutInner = memo(function Checkout({
       document.removeEventListener('submit', handleSubmit);
       document.removeEventListener('click', handleClick);
     };
-  }, [storeId]);
+  }, [storeId, onlinePayment]);
 
   // Desktop: the checkout column fits the visible space (it starts lower than
   // the top of the screen until the page scrolls), so the total and Place
@@ -823,6 +842,7 @@ const CheckoutInner = memo(function Checkout({
       };
 
       const selectedPaymentData = payments.find(p => p.id === selectedPayment);
+      const payingOnline = selectedPayment === POCKET_PAYMENT_ID;
       const whatsappMessage = formatWhatsAppOrderMessage(
         storeName,
         cartForThisStore,
@@ -830,7 +850,7 @@ const CheckoutInner = memo(function Checkout({
         totalForDisplay,
         currency,
         selectedPaymentData?.bank_name,
-        selectedPaymentData ? {
+        selectedPaymentData && !payingOnline ? {
           bank_name: selectedPaymentData.bank_name,
           account_number: selectedPaymentData.account_number,
           account_holder: selectedPaymentData.account_holder,
@@ -871,6 +891,24 @@ const CheckoutInner = memo(function Checkout({
       console.log('✅ Checkout successful:', data);
       // Remember the order so the store can offer order updates later.
       if (data.orderId) saveLastOrder(storeId, data.orderId);
+
+      // Online payment: go to Pocket Pay. The result page sends the order on WhatsApp once paid.
+      if (data.payOnline && data.orderId) {
+        try {
+          localStorage.setItem(SHOPPER_KEY, JSON.stringify({ name: customer.name, phone: whatsappNumberInput.replace(/\D/g, "") }));
+        } catch {
+          /* storage unavailable */
+        }
+        const pay = await fetch("/api/payments/pocket/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: data.orderId }),
+        });
+        const payData = await pay.json().catch(() => ({}));
+        clearCart();
+        window.location.href = pay.ok && payData.url ? payData.url : `/pay/${data.orderId}`;
+        return;
+      }
 
       // Confirm the order, offer order updates, then open WhatsApp from the shopper's tap.
       if (!sellerWhatsappNumber || sellerWhatsappNumber.trim() === '') {
