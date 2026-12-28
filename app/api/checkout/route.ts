@@ -11,6 +11,7 @@ import { hasOrderAlerts, showsBranding } from '@/lib/plans';
 import { checkChoice } from '@/lib/fulfilment';
 import { getStoreFulfilment } from '@/lib/store-fulfilment';
 import { refreshStorePages } from "@/lib/refresh-store";
+import { POCKET_PAYMENT_ID, POCKET_PAY_LABEL, storeHasPocket } from '@/lib/pocket-pay';
 
 // Online payment through Pocket (including Visa/Mastercard) has been retired.
 const RETIRED_PAYMENT_METHODS = ['Pocket', 'Visa/Mastercard'];
@@ -87,7 +88,13 @@ export async function POST(request: NextRequest) {
 
   // Payment method must belong to this store; its name comes from the database.
   let finalBankName: string | undefined;
-  if (selectedPayment) {
+  if (selectedPayment === POCKET_PAYMENT_ID) {
+    // Online payment: only for stores where NodeBN has switched it on.
+    if (!(await storeHasPocket(storeId))) {
+      return NextResponse.json({ error: 'Online payment is not available for this store' }, { status: 409 });
+    }
+    finalBankName = POCKET_PAY_LABEL;
+  } else if (selectedPayment) {
     const { data: paymentData } = await supabase
       .from('payments')
       .select('bank_name')
@@ -290,6 +297,7 @@ export async function POST(request: NextRequest) {
       success: true,
       showBranding,
       orderId: order!.id,
+      payOnline: finalBankName === POCKET_PAY_LABEL,
       message: 'Order placed successfully'
     });
 
