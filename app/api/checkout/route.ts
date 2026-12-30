@@ -5,6 +5,7 @@ import { getServerSupabase } from '@/lib/supabase/public';
 import { CartLine } from '@/hooks/useCart';
 import { priceOrder, PricingError } from '@/lib/pricing';
 import { sendPushToUser } from '@/lib/push';
+import { alertLowStock } from '@/lib/stock-alerts';
 import { buildSellerOrderAlert } from '@/lib/order-alert';
 import { getStorePlan } from '@/lib/store-plan';
 import { hasOrderAlerts, showsBranding } from '@/lib/plans';
@@ -279,6 +280,9 @@ export async function POST(request: NextRequest) {
           tag: `order-${order!.id}`,
         });
         console.log(`🔔 Order alert sent to ${devices} device(s)`);
+
+        // Tell the seller when this order left something low or sold out.
+        await alertLowStock({ id: storeId, owner_id: store.owner_id, name: store.name }, priced.lines);
       }
     } catch (notifError) {
       console.error('⚠️ Notification failed:', notifError);
