@@ -1,6 +1,7 @@
 "use client";
 
 import { OrderAlertsCard } from "@/components/dashboard/order-alerts-card";
+import { LowStockCard } from "@/components/dashboard/low-stock-card";
 import { daysUntil, effectivePlanId, formatLimit, formatPlanDate, getPlan, hasOrderAlerts, hasSalesSummary, planLimits, showsBranding } from "@/lib/plans";
 import { SalesSummary } from "@/components/dashboard/sales-summary";
 import { FirstOrderChecklist } from "@/components/dashboard/first-order-checklist";
@@ -501,7 +502,14 @@ function DashboardClientComponent({
                     <p className="p-4 text-gray-500">No notifications</p>
                   ) : (
                     notifications.map((notif) => (
-                      <div key={notif.id} className={`p-3 border-b hover:bg-gray-50 ${highlightedIds.has(notif.id) ? 'bg-blue-50 border-l-4 border-l-blue-500' : ''}`}>
+                      <div
+                        key={notif.id}
+                        role={notif.type === 'low_stock' ? 'button' : undefined}
+                        tabIndex={notif.type === 'low_stock' ? 0 : undefined}
+                        onClick={notif.type === 'low_stock' ? () => { setNotificationOpen(false); handleTabChange('products'); } : undefined}
+                        onKeyDown={notif.type === 'low_stock' ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setNotificationOpen(false); handleTabChange('products'); } } : undefined}
+                        className={`p-3 border-b hover:bg-gray-50 ${notif.type === 'low_stock' ? 'cursor-pointer' : ''} ${highlightedIds.has(notif.id) ? 'bg-blue-50 border-l-4 border-l-blue-500' : ''}`}
+                      >
                         <h4 className="font-medium">{notif.title}</h4>
                         <p className="text-sm text-gray-600">{notif.message}</p>
                         <p className="text-xs text-gray-400">{new Date(notif.created_at).toLocaleString()}</p>
@@ -539,6 +547,7 @@ function DashboardClientComponent({
             <div className="space-y-6">
               {section("orders", (
                 <div className="space-y-4">
+                  <LowStockCard storeId={store.id} onGo={() => handleTabChange('products')} />
                   <ColourCard
                     storeId={store.id}
                     storeName={store.name}
